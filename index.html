@@ -44,12 +44,30 @@
     </div>
   </main>
 
-  <form id="virtual_keyboard" aria-hidden="true">
-    <label for="guest_text">Send text to Linux</label>
-    <input id="guest_text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type using your tablet keyboard">
-    <button type="submit">Send</button>
-    <button id="keyboard_close" type="button">Close</button>
-  </form>
+  <section id="virtual_keyboard" aria-label="On-screen keyboard" aria-hidden="true">
+    <div class="virtual-keyboard-heading">
+      <strong>On-screen keyboard</strong>
+      <button id="keyboard_close" type="button">Close</button>
+    </div>
+    <div class="virtual-keyboard-text">
+      <input id="guest_text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type text here, then tap Send">
+      <button id="keyboard_send" type="button">Send</button>
+    </div>
+    <div class="virtual-keyboard-keys" aria-label="Guest keyboard controls">
+      <button type="button" data-vkey="escape">Esc</button>
+      <button type="button" data-vkey="tab">Tab</button>
+      <button type="button" data-vkey="ctrl">Ctrl</button>
+      <button type="button" data-vkey="alt">Alt</button>
+      <button type="button" data-vkey="backspace" class="key-wide">⌫ Backspace</button>
+      <button type="button" data-vkey="enter" class="key-enter">Enter ↵</button>
+      <button type="button" data-vkey="left">←</button>
+      <button type="button" data-vkey="up">↑</button>
+      <button type="button" data-vkey="down">↓</button>
+      <button type="button" data-vkey="right">→</button>
+      <button type="button" data-vkey="space" class="key-space">Space</button>
+    </div>
+    <p class="virtual-keyboard-hint">Tap Enter to submit or confirm inside the Linux desktop.</p>
+  </section>
 
   <section id="serial_drawer" class="serial-drawer" aria-label="Serial terminal" aria-hidden="true">
     <div class="drawer-heading">

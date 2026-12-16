@@ -332,13 +332,37 @@
     $("virtual_keyboard").setAttribute("aria-hidden", "true");
     $("keyboard_toggle").setAttribute("aria-expanded", "false");
   });
-  $("virtual_keyboard").addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (!emulator) return;
-    const value = $("guest_text").value;
-    emulator.keyboard_send_text(value);
-    $("guest_text").value = "";
-    $("guest_text").blur();
+  const virtualKeySequences = {
+    enter: [0x1c, 0x9c],
+    tab: [0x0f, 0x8f],
+    escape: [0x01, 0x81],
+    backspace: [0x0e, 0x8e],
+    space: [0x39, 0xb9],
+    ctrl: [0x1d, 0x9d],
+    alt: [0x38, 0xb8],
+    left: [0xe0, 0x4b, 0xe0, 0xcb],
+    up: [0xe0, 0x48, 0xe0, 0xc8],
+    down: [0xe0, 0x50, 0xe0, 0xd0],
+    right: [0xe0, 0x4d, 0xe0, 0xcd]
+  };
+  $("virtual_keyboard").addEventListener("click", (event) => {
+    const key = event.target.closest("[data-vkey]");
+    if (!key || !emulator || !vmReady) return;
+    const sequence = virtualKeySequences[key.dataset.vkey];
+    if (sequence) emulator.keyboard_send_scancodes(sequence);
+  });
+  $("keyboard_send").addEventListener("click", () => {
+    if (!emulator || !vmReady) return;
+    const input = $("guest_text");
+    if (input.value) emulator.keyboard_send_text(input.value);
+    input.value = "";
+    input.blur();
+  });
+  $("guest_text").addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      $("keyboard_send").click();
+    }
   });
   $("serial_close").addEventListener("click", () => toggleSerial(false));
   $("clear_serial").addEventListener("click", () => { serialBuffer = ""; $("serial_output").textContent = ""; });

@@ -51,3 +51,20 @@ button:disabled{opacity:.45;cursor:wait}
 @media(max-width:700px){#toolbar{gap:5px;padding:0 6px}.nav-buttons,.toolbar-actions{gap:4px}.icon-button{width:30px}.action-button{height:30px;padding:0 7px;font-size:11px}#address_form{min-width:130px;flex-basis:160px}#go{padding:0 9px}.status{font-size:9px;padding:5px 6px}}
 @media(max-width:430px){#toolbar{gap:4px;padding:0 5px}.nav-buttons{gap:2px}.icon-button{width:28px;height:29px;font-size:17px}.toolbar-actions{gap:3px}.action-button{padding:0 6px;font-size:10px}#address_form{min-width:125px;flex-basis:145px}#address{padding:0 7px;font-size:12px}.status{font-size:8px;padding:4px 5px}}
 @media(max-width:370px){#toolbar{gap:3px}.toolbar-actions .action-button{padding:0 5px}#address_form{min-width:115px;flex-basis:130px}}
+
+
+/* Touch-friendly guest keyboard */
+#virtual_keyboard{position:fixed;left:10px;right:10px;top:auto;bottom:10px;z-index:20;display:none;flex-direction:column;align-items:stretch;gap:10px;padding:12px;background:#151d29;border:1px solid #40506a;border-radius:14px;box-shadow:0 16px 50px #000c;max-height:min(55dvh,420px);overflow-y:auto}
+#virtual_keyboard.open{display:flex}
+.virtual-keyboard-heading{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.virtual-keyboard-heading button{height:34px;padding:0 13px}
+.virtual-keyboard-text{display:flex;gap:7px}
+#guest_text{width:auto;min-width:0;flex:1;height:42px;padding:0 11px;font-size:16px}
+#keyboard_send{height:42px;padding:0 16px;background:#2867bd;border-color:#3479d5}
+.virtual-keyboard-keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.virtual-keyboard-keys button{min-height:44px;padding:7px 5px;font-size:13px;font-weight:650;touch-action:manipulation;user-select:none;-webkit-tap-highlight-color:transparent}
+.virtual-keyboard-keys .key-wide{grid-column:span 2}
+.virtual-keyboard-keys .key-enter{grid-column:span 3;background:#2867bd;border-color:#3479d5;font-size:16px}
+.virtual-keyboard-keys .key-space{grid-column:span 5}
+.virtual-keyboard-hint{margin:0;color:#9eacc0;font-size:11px;text-align:center}
+@media(min-width:701px){#virtual_keyboard{left:auto;width:min(460px,calc(100% - 24px))}}
