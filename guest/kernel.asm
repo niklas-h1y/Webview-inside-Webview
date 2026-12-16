@@ -310,6 +310,8 @@ read_key:
     je .enter
     cmp al, 0x0E
     je .bksp
+    cmp al, 0x21
+    je .f
     cmp al, 0x23
     je .h
     cmp al, 0x12
@@ -357,6 +359,8 @@ read_key:
     ret
 .bksp:
     mov al, 8
+    ret
+.f: mov al, 'f'
     ret
 .h: mov al, 'h'
     ret
