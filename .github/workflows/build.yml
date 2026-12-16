@@ -1,4 +1,4 @@
-name: Build VM image, snapshot and deploy
+name: Build WebViewOS image and deploy
 
 on:
   push:
@@ -82,13 +82,24 @@ jobs:
           test -s v86/seabios.bin
           test -s v86/vgabios.bin
 
+      - name: Assemble clean Pages site
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          cp index.html app.js browser.js compiler.js styles.css manifest.json sw.js icon.svg site/
+          cp -a iso v86 site/
+          test -s site/index.html
+          test -s site/iso/linux.iso
+          test -s site/v86/libv86.js
+          du -sh site
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v4
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: site
 
       - name: Deploy Pages
         id: deployment
