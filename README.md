@@ -5,7 +5,7 @@ A browser-hosted x86 PC built with [v86](https://github.com/copy/v86), plus a sm
 ## What it is
 
 - **Virtual machine:** boots a user-selected floppy IMG or CD-ROM ISO using v86.
-- **WebView lab:** provides a browser-like host shell around the guest display. v86 emulates an x86 PC; it does not itself emulate Android WebView. To use a real browser inside the VM, boot a guest OS image that contains one.
+- **WebView browser:** an embedded browser view for HTTP/HTTPS sites, with address bar, back/forward, reload and open-in-new-tab. This is a sandboxed iframe using the browser engine of the host browser—not a separate Chromium/Android WebView runtime. Some sites prohibit embedding via CSP or X-Frame-Options; open those in a new tab. v86 itself emulates an x86 PC, not Android WebView.
 - **Assembly studio:** assembles a documented subset of 16-bit x86 real-mode instructions and writes raw BIN, 1.44 MB floppy IMG, or El Torito bootable ISO.
 - **COM1 console:** sends and receives serial data through v86 serial port 0.
 
