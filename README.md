@@ -12,7 +12,7 @@ WebViewOS is a browser-hosted x86 emulator running a purpose-built, assembly-fir
 
 ## Current OS milestone
 
-The first WebViewOS image boots its own assembly kernel, prints a native VGA text-mode welcome screen, accepts keyboard input, and reports `WEBVIEW_READY` over the emulated COM1 serial port.
+The current kernel enables A20, loads a flat GDT, enters 32-bit protected mode, writes directly to VGA text memory, and polls the PS/2 keyboard for a minimal shell. The kernel reports `WEBVIEW_OS_BOOTED` over emulated COM1 during the boot transition.
 
 This is an early kernel bring-up, **not yet a web browser**. The next milestones are protected-mode memory management, graphics/framebuffer support, interrupt and input drivers, networking, and then integration of a browser engine. A modern browser engine cannot realistically be recreated in assembly alone; the OS can remain assembly-first while a browser engine is integrated as a separate component.
 
