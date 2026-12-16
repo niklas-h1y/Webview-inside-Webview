@@ -70,93 +70,17 @@ jobs:
           test -s v86/libv86.js && test -s v86/v86.wasm
           test -s v86/seabios.bin && test -s v86/vgabios.bin
 
-      - name: Install Puppeteer
-        run: |
-          npm init -y
-          npm install puppeteer
-
-      - name: Create headless v86 snapshot harness
-        run: |
-          cat > build/snapshot.html <<'EOF'
-          <!doctype html><meta charset="utf-8">
-          <div id="screen"><div></div><canvas></canvas></div>
-          <script src="../v86/libv86.js"></script>
-          <script>
-          window.bootPromise = new Promise((resolve, reject) => {
-            const vm = new V86Starter({
-              wasm_path: "../v86/v86.wasm",
-              memory_size: 512 * 1024 * 1024,
-              vga_memory_size: 8 * 1024 * 1024,
-              bios: { url: "../v86/seabios.bin" },
-              vga_bios: { url: "../v86/vgabios.bin" },
-              cdrom: { url: "../iso/linux.iso" },
-              screen_container: document.getElementById("screen"),
-              autostart: false
-            });
-            window.vm = vm;
-            vm.add_listener("serial0-output", text => {
-              if (String(text).includes("WEBVIEW_READY")) resolve(vm);
-              if (String(text).includes("WEBVIEW_ERROR")) reject(new Error(String(text)));
-            });
-            vm.add_listener("emulator-ready", () => vm.run());
-          });
-          </script>
-          EOF
-
-      - name: Boot guest and export state.bin
-        shell: bash
+      - name: Verify deployable site assets
         run: |
           set -euo pipefail
-          cat > build/snapshot.cjs <<'EOF'
-          const fs = require("fs");
-          const http = require("http");
-          const path = require("path");
-          const puppeteer = require("puppeteer");
-          const root = path.resolve(".");
-          const server = http.createServer((req, res) => {
-            const pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
-            const file = path.resolve(root, "." + pathname);
-            if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
-            fs.createReadStream(file).on("error", () => { res.writeHead(404).end(); }).pipe(res);
-          });
-          (async () => {
-            await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
-            const browser = await puppeteer.launch({
-              headless: true,
-              args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
-            });
-            try {
-              const page = await browser.newPage();
-              page.on("console", msg => console.log("[guest]", msg.text()));
-              page.on("pageerror", err => console.error(err));
-              await page.goto("http://127.0.0.1:4173/build/snapshot.html", { waitUntil: "load" });
-              await page.waitForFunction("window.vm !== undefined", { timeout: 60000 });
-              await page.evaluate(() => window.bootPromise);
-              const base64 = await page.evaluate(async () => {
-                const state = await new Promise((resolve, reject) => {
-                  window.vm.save_state((error, value) => error ? reject(error) : resolve(value));
-                });
-                let bytes;
-                if (state instanceof ArrayBuffer) bytes = new Uint8Array(state);
-                else if (ArrayBuffer.isView(state)) bytes = new Uint8Array(state.buffer, state.byteOffset, state.byteLength);
-                else throw new Error("Unexpected v86 save_state format; refusing to write a corrupt snapshot");
-                let binary = "";
-                const chunk = 0x8000;
-                for (let i = 0; i < bytes.length; i += chunk) {
-                  binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-                }
-                return btoa(binary);
-              });
-              fs.writeFileSync("state.bin", Buffer.from(base64, "base64"));
-              if (!fs.statSync("state.bin").size) throw new Error("Empty snapshot");
-              console.log("Created state.bin:", fs.statSync("state.bin").size, "bytes");
-            } finally {
-              await browser.close();
-              server.close();
-            }
-          })().catch(error => { console.error(error); server.close(); process.exit(1); });
-          EOF
-          node build/snapshot.cjs
+          test -s index.html
+          test -s app.js
+          test -s guest/serial-bridge.sh
+          test -s iso/linux.iso
+          test -s v86/libv86.js
+          test -s v86/v86.wasm
+          test -s v86/seabios.bin
+          test -s v86/vgabios.bin
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v4

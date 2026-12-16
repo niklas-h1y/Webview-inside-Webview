@@ -206,7 +206,7 @@
       return;
     }
     // Send URLs over the emulated COM1 UART. Never type into the boot console.
-    emulator.serial0_send(normalized + "\\n");
+    emulator.serial0_send(normalized + "\n");
     appendSerial("\n[WebVM] Sent URL over guest serial: " + normalized + "\n");
   }
 
