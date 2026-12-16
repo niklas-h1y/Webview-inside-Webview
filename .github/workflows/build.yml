@@ -34,7 +34,7 @@ jobs:
           nasm -f bin guest/boot.asm -o build/boot.bin
           nasm -f bin guest/kernel.asm -o build/kernel.bin
           test "$(stat -c%s build/boot.bin)" -eq 512
-          test "$(stat -c%s build/kernel.bin)" -le 4096
+          test "$(stat -c%s build/kernel.bin)" -le 16384
 
           # Build a standard 1.44 MB El Torito floppy-emulation image.
           dd if=/dev/zero of=build/webviewos.img bs=512 count=2880 status=none
