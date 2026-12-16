@@ -7,7 +7,7 @@
   const STATE_KEY = "latest";
   const VM_CONFIG = {
     wasm_path: "./v86/v86.wasm",
-    memory_size: 512 * 1024 * 1024,
+    memory_size: 256 * 1024 * 1024,
     vga_memory_size: 8 * 1024 * 1024,
     bios: { url: "./v86/seabios.bin" },
     vga_bios: { url: "./v86/vgabios.bin" },
@@ -245,7 +245,7 @@
     const config = {
       ...VM_CONFIG,
       screen_container: $("screen_container"),
-      memory_size: 512 * 1024 * 1024,
+      memory_size: 256 * 1024 * 1024,
       autostart: false
     };
     // Explicit canvas/text children are used by v86 as its screen output targets.
@@ -302,35 +302,9 @@
       }
     });
     emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
-    emulator.add_listener("emulator-ready", async () => {
-      progress("Preparing guest", "Checking for a prebuilt machine snapshot…", 92);
-      setStatus("Preparing guest", "loading");
-
-      // A CI snapshot is tied to this exact BIOS, v86 runtime and guest image.
-      // If it is absent or incompatible, fall back to a normal boot.
-      try {
-        const response = await fetch("./state.bin", { cache: "no-store" });
-        if (response.ok) {
-          const snapshot = await response.arrayBuffer();
-          if (snapshot.byteLength > 0) {
-            await callStateMethod(emulator.restore_state, snapshot);
-            vmReady = true;
-            setStatus("Guest restored", "ready");
-            progress("Guest restored", "Resumed the prebuilt Linux browser snapshot.", 100);
-            setTimeout(hideProgress, 900);
-            if (pendingUrl) {
-              const queued = pendingUrl;
-              pendingUrl = "";
-              navigate(queued, false);
-            }
-            return;
-          }
-        }
-      } catch (error) {
-        appendSerial("[WebVM] Snapshot restore unavailable; starting a fresh boot: " + error.message + "\\n");
-      }
-
-      progress("Starting Linux", "No usable snapshot; booting the guest normally…", 92);
+    emulator.add_listener("emulator-ready", () => {
+      // No CI snapshot is currently published; start the guest immediately.
+      progress("Starting Linux", "Launching the Tiny Core guest…", 92);
       setStatus("Booting Linux", "loading");
       emulator.run().catch((error) => {
         setStatus("Boot failed", "error");
@@ -499,11 +473,11 @@
   // Avoid a separate chain of HEAD requests that can stall silently on mobile browsers.
   let startupWatchdog = setTimeout(() => {
     if (vmReady) return;
-    const message = "No guest browser-ready signal after 5 minutes. Check the serial log above for the last guest startup stage.";
+    const message = "No guest browser-ready signal after 3 minutes. Check the serial log above for the last guest startup stage.";
     setStatus("Startup timeout", "error");
     progress("Virtual PC is taking too long", message, 0);
     appendSerial("[WebVM] " + message + "\n");
-  }, 300000);
+  }, 180000);
 
   window.addEventListener("error", (event) => {
     if (!vmReady && event.message) {

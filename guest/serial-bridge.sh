@@ -14,15 +14,15 @@ emit "WEBVIEW_BOOT"
 # bootlocal.sh may run before X starts. Report the wait instead of failing silently.
 export DISPLAY=:0
 tries=0
-while [ ! -S /tmp/.X11-unix/X0 ] && [ "$tries" -lt 180 ]; do
-  if [ $((tries % 15)) -eq 0 ]; then
+while [ ! -S /tmp/.X11-unix/X0 ] && [ "$tries" -lt 75 ]; do
+  if [ $((tries % 10)) -eq 0 ]; then
     emit "WEBVIEW_WAIT_X"
   fi
   sleep 1
   tries=$((tries + 1))
 done
 if [ ! -S /tmp/.X11-unix/X0 ]; then
-  emit "WEBVIEW_ERROR: X desktop did not start within 180 seconds"
+  emit "WEBVIEW_ERROR: X desktop did not start within 75 seconds"
   exit 1
 fi
 
