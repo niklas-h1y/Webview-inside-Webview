@@ -350,7 +350,6 @@
         }
       }
     });
-    emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
     emulator.add_listener("emulator-ready", () => {
       // No CI snapshot is currently published; start the guest immediately.
       progress("Starting Linux", "Launching the Tiny Core guest…", 92);
