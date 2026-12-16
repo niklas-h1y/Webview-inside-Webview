@@ -135,6 +135,10 @@ protected_entry:
     mov ebp, cmd_alloc
     call match_command
     jnc .alloc
+    mov esi, input_buffer
+    mov ebp, cmd_ticks
+    call match_command
+    jnc .ticks
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -167,9 +171,17 @@ protected_entry:
     call print_hex32
     call newline
     jmp .next
+
 .alloc_failed:
     mov esi, no_frames_text
     call puts
+    jmp .next
+.ticks:
+    mov esi, ticks_text
+    call puts
+    mov eax, [timer_ticks]
+    call print_hex32
+    call newline
     jmp .next
 .clear:
     mov edi, 0xB8000
@@ -286,6 +298,8 @@ read_key:
     je .c
     cmp al, 0x32
     je .m
+    cmp al, 0x25
+    je .k
     cmp al, 0x39
     je .space
     xor al, al
@@ -328,6 +342,8 @@ read_key:
     ret
 .m: mov al, 'm'
     ret
+.k: mov al, 'k'
+    ret
 .space:
     mov al, ' '
     ret
@@ -339,10 +355,11 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks',10,0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
+ticks_text db '  PIT ticks since boot: 0x',0
 about_text db '  WebViewOS 32-bit protected-mode kernel.',10,0
 version_text db '  WebViewOS kernel prototype 0.3 (32-bit protected mode)',10,0
 cmd_help db 'help',0
@@ -351,6 +368,7 @@ cmd_version db 'version',0
 cmd_clear db 'clear',0
 cmd_mem db 'mem',0
 cmd_alloc db 'alloc',0
+cmd_ticks db 'ticks',0
 hex_digits db '0123456789ABCDEF'
 frame_next dd 0
 frame_limit dd 0
