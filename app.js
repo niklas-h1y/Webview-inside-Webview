@@ -201,13 +201,16 @@
       historyIndex = addressHistory.length - 1;
     }
     if (!emulator || !vmReady) {
-      appendSerial("[WebVM] URL queued until the guest OS is ready: " + normalized + "\n");
+      pendingUrl = normalized;
+      appendSerial("[WebVM] URL queued until the guest desktop has booted: " + normalized + "\n");
       return;
     }
-    // Requires a guest Linux image with a serial login shell and NetSurf installed.
-    const command = "DISPLAY=:0 netsurf " + shellQuote(normalized) + " >/tmp/netsurf.log 2>&1 &\n";
-    emulator.serial0_send(command);
-    appendSerial("\n[WebVM] Sent URL to guest browser: " + normalized + "\n");
+    // The guest is Damn Small Linux, which includes Dillo and Firefox.
+    // Open a browser in the guest desktop first; Ctrl+L focuses its location bar.
+    emulator.keyboard_send_scancodes([0x1d, 0x26, 0xa6, 0x9d]);
+    emulator.keyboard_send_text(normalized);
+    emulator.keyboard_send_scancodes([0x1c, 0x9c]);
+    appendSerial("\n[WebVM] Sent URL to the guest browser: " + normalized + "\n");
   }
 
   function sendTerminalCommand(command) {
@@ -388,7 +391,7 @@
   guestScreen.addEventListener("touchcancel", finishTouch, { passive: false });
 
   $("screen_container").addEventListener("click", () => {
-    if (document.pointerLockElement !== $("screen_container") && $("screen_container").requestPointerLock) {
+    if (!("ontouchstart" in window) && document.pointerLockElement !== $("screen_container") && $("screen_container").requestPointerLock) {
       $("screen_container").requestPointerLock();
     }
   });
