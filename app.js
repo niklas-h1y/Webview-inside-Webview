@@ -282,18 +282,8 @@
     event.preventDefault();
     navigate($("address").value);
   });
-  $("back").addEventListener("click", () => {
-    if (historyIndex > 0) {
-      historyIndex--;
-      navigate(addressHistory[historyIndex], false);
-    } else keyAltArrow("left");
-  });
-  $("forward").addEventListener("click", () => {
-    if (historyIndex < addressHistory.length - 1) {
-      historyIndex++;
-      navigate(addressHistory[historyIndex], false);
-    } else keyAltArrow("right");
-  });
+  $("back").addEventListener("click", () => keyAltArrow("left"));
+  $("forward").addEventListener("click", () => keyAltArrow("right"));
   $("reload").addEventListener("click", () => pressKey([0x3f])); // F5
   $("save_state").addEventListener("click", () => save_state().catch((e) => {
     setStatus("Save failed", "error"); appendSerial("\n[WebVM] Save error: " + e.message + "\n");
