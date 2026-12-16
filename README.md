@@ -1,49 +1,45 @@
-# Webview-inside-Webview
+# Webview VM Lab
 
-A zero-build fullscreen PWA shell for running [v86](https://github.com/copy/v86) in the browser.
+A browser-hosted x86 PC built with [v86](https://github.com/copy/v86), plus a small in-browser 16-bit assembly studio that exports bootable floppy IMG and El Torito ISO images.
 
-## Files
+## What it is
 
-- `index.html` — app layout and v86 runtime entry point
-- `styles.css` — responsive dark interface
-- `app.js` — VM lifecycle, serial console, state save/restore and fullscreen
-- `manifest.json` — installable PWA metadata
-- `sw.js` — offline app-shell cache
-- `icon.svg` — app icon
+- **Virtual machine:** boots a user-selected floppy IMG or CD-ROM ISO using v86.
+- **WebView lab:** provides a browser-like host shell around the guest display. v86 emulates an x86 PC; it does not itself emulate Android WebView. To use a real browser inside the VM, boot a guest OS image that contains one.
+- **Assembly studio:** assembles a documented subset of 16-bit x86 real-mode instructions and writes raw BIN, 1.44 MB floppy IMG, or El Torito bootable ISO.
+- **COM1 console:** sends and receives serial data through v86 serial port 0.
 
-## Add the v86 runtime and boot media
+## Runtime assets
 
-This repository intentionally does not include third-party v86 binaries, firmware, or an operating-system disk image. Add a compatible v86 distribution and boot media that you are licensed to use:
+Add a compatible v86 distribution and firmware (not bundled):
 
 ```
-v86/
-  build/
-    libv86.js
-    v86.wasm
-  bios/
-    seabios.bin
-    vgabios.bin
-images/
-  disk.img
+v86/build/libv86.js
+v86/build/v86.wasm
+v86/bios/seabios.bin
+v86/bios/vgabios.bin
 ```
 
-The app expects the paths shown above. The default disk path is `./images/disk.img`; you can override it with the `?disk=./images/your-image.img` query parameter.
+The default boot image is `images/disk.img`; alternatively use Load image to select a local `.img` or `.iso`.
 
-## Run locally
+## Assembly studio
 
-Serve the repository over HTTP (service workers and WebAssembly do not work reliably from `file://`). For example:
+Open Assembly Studio, edit `boot.asm`, choose IMG or ISO, then Assemble & build. The generated boot sector is loaded by BIOS at physical address 0x7C00 and receives the 0x55AA signature.
+
+Supported syntax/instructions: `bits 16`, `org`, labels, `db`, `dw`, `nop`, `hlt`, `cli`, `sti`, `int imm8`, short `jmp label`, `mov 16-bit-register,imm16`, `mov 8-bit-register,imm8`, `xor 16-bit-register,16-bit-register`, `test al,al`, and `lodsb`. This is a small educational assembler, **not NASM**. It does not support macros, includes, expressions, relocations, protected mode, or arbitrary x86 opcodes. Boot code is limited to 510 bytes.
+
+IMG output is a 1.44 MB floppy image. ISO output is an ISO9660 image with an El Torito boot catalog and no-emulation boot entry. Firmware and v86 versions vary; test generated media in the target emulator.
+
+## Run
+
+Serve over HTTPS or localhost, e.g.:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Then open `http://localhost:8000`.
+Then open `http://localhost:8000`. Add the v86 runtime/BIOS assets above before starting the VM.
 
-## Notes
+## Security and licensing
 
-- This is a browser-hosted VM interface, not a native Android WebView wrapper.
-- The address bar is a UI/guest-command placeholder; it does not proxy arbitrary websites or navigate the host page.
-- Serial input/output uses COM1 (v86 serial port 0); the guest OS must be configured to use it.
-- Save state downloads a state file; restore state accepts a previously saved state file.
-- The service worker caches the app shell and same-origin assets after they are requested. Large disk images are not precached, to avoid unexpectedly consuming storage.
-- Deploy over HTTPS for PWA installation outside localhost.
+Only boot images you trust. Large images consume browser memory. This repository does not redistribute v86, BIOS firmware, or guest operating systems; obtain them from their respective projects and comply with their licenses.
