@@ -99,7 +99,7 @@
     const lines = String(text).split(/\r?\n/).filter((line) => line.trim());
     for (const line of lines) {
       let category = "serial";
-      if (/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER|READY|ERROR)/.test(line)) category = "boot";
+      if (/WEBVIEW_(BOOT|WAIT_X|NETWORK|NETWORK_READY|NETWORK_ERROR|INSTALLING_BROWSER|STARTING_BROWSER|READY|ERROR)/.test(line)) category = "boot";
       else if (/network|relay|socket|fetch|download/i.test(line)) category = "network";
       else if (/save|restore|indexeddb|storage/i.test(line)) category = "storage";
       logDiagnostic(null, category, line);
@@ -345,7 +345,11 @@
         const labels = {
           BOOT: ["Guest serial bridge started", "Waiting for the Linux desktop…", 94],
           WAIT_X: ["Waiting for Linux desktop", "The guest has not created its X display yet.", 95],
-          INSTALLING_BROWSER: ["Installing guest browser", "Tiny Core is downloading and installing Dillo…", 97]
+          NETWORK: ["Connecting Linux to the internet", "Requesting a network address from the virtual network…", 95],
+          NETWORK_READY: ["Linux network connected", "Installing the guest browser…", 96],
+          NETWORK_ERROR: ["Linux network unavailable", "The guest could not obtain a DHCP lease; browser download may fail.", 96],
+          INSTALLING_BROWSER: ["Installing guest browser", "Tiny Core is downloading Dillo and its dependencies…", 97],
+          STARTING_BROWSER: ["Starting guest browser", "Opening Dillo inside the Linux desktop…", 98]
         };
         const detail = labels[stage[1]];
         if (detail) {
