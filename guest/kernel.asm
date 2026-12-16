@@ -52,6 +52,7 @@ protected_entry:
     ; accessible after paging is enabled.
     call memory_init
     call paging_init
+    call interrupts_init
 
     ; Clear the complete 80x25 VGA text buffer before drawing the kernel
     ; banner, so no SeaBIOS or bootloader characters remain visible.
@@ -78,6 +79,7 @@ protected_entry:
     call puts
     mov esi, prompt
     call puts
+    sti
 
 .shell:
     call read_key
@@ -231,10 +233,21 @@ match_command:
 ; the shell commands. Ignore key releases and unsupported keys.
 read_key:
 .wait:
-    in al, 0x64
-    test al, 1
-    jz .wait
-    in al, 0x60
+    ; Sleep until the keyboard IRQ places a scan code in the ring buffer.
+    ; STI's interrupt shadow makes the following HLT race-free.
+    cli
+    movzx eax, byte [keyboard_head]
+    cmp al, [keyboard_tail]
+    jne .have_key
+    sti
+    hlt
+    jmp .wait
+.have_key:
+    movzx eax, byte [keyboard_tail]
+    mov al, [keyboard_buffer + eax]
+    inc byte [keyboard_tail]
+    and byte [keyboard_tail], 31
+    sti
     test al, 0x80
     jnz .wait
     cmp al, 0x1C
@@ -473,6 +486,184 @@ print_hex32:
     loop .digit
     popad
     ret
+
+ 
+; ---------------------------------------------------------------------------
+; Interrupt subsystem: IDT, CPU exception stubs, remapped PIC, PIT and IRQ
+; keyboard input. The first implementation keeps handlers deliberately small.
+; ---------------------------------------------------------------------------
+
+interrupts_init:
+    ; Clear all 256 IDT entries.
+    mov edi, idt
+    xor eax, eax
+    mov ecx, 512
+    rep stosd
+
+    ; Install exception gates 0..31.
+%assign vec 0
+%rep 32
+    mov eax, isr%+vec
+    mov ebx, vec
+    call idt_set_gate
+%assign vec vec+1
+%endrep
+    mov eax, irq_timer
+    mov ebx, 32
+    call idt_set_gate
+    mov eax, irq_keyboard
+    mov ebx, 33
+    call idt_set_gate
+
+    lidt [idtr]
+
+    ; Remap master/slave PIC to vectors 0x20/0x28.
+    mov al, 0x11
+    out 0x20, al
+    out 0xA0, al
+    mov al, 0x20
+    out 0x21, al
+    mov al, 0x28
+    out 0xA1, al
+    mov al, 0x04
+    out 0x21, al
+    mov al, 0x02
+    out 0xA1, al
+    mov al, 0x01
+    out 0x21, al
+    out 0xA1, al
+
+    ; PIT channel 0: approximately 100 ticks per second.
+    mov al, 0x36
+    out 0x43, al
+    mov ax, 11932
+    out 0x40, al
+    mov al, ah
+    out 0x40, al
+
+    ; Unmask only IRQ0 (timer) and IRQ1 (keyboard).
+    mov al, 0xFC
+    out 0x21, al
+    mov al, 0xFF
+    out 0xA1, al
+    ret
+
+; EAX = handler address, EBX = IDT vector.
+idt_set_gate:
+    push edi
+    mov edi, idt
+    lea edi, [edi + ebx*8]
+    mov word [edi], ax
+    mov word [edi+2], 0x08
+    mov byte [edi+4], 0
+    mov byte [edi+5], 0x8E
+    shr eax, 16
+    mov word [edi+6], ax
+    pop edi
+    ret
+
+; IRQ0: periodic timer tick.
+irq_timer:
+    pushad
+    inc dword [timer_ticks]
+    mov al, 0x20
+    out 0x20, al
+    popad
+    iretd
+
+; IRQ1: copy the scan code into a 32-byte single-producer/single-consumer ring.
+irq_keyboard:
+    pushad
+    in al, 0x60
+    mov bl, [keyboard_head]
+    mov dl, bl
+    inc dl
+    and dl, 31
+    cmp dl, [keyboard_tail]
+    je .drop
+    movzx edi, bl
+    mov [keyboard_buffer + edi], al
+    mov [keyboard_head], dl
+.drop:
+    mov al, 0x20
+    out 0x20, al
+    popad
+    iretd
+
+; All exception paths print a diagnostic and halt. Error-code exceptions
+; have a CPU-pushed error code; both stub types normalize the stack layout.
+exception_common:
+    cli
+    pushad
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov edi, 0xB8000
+    mov esi, exception_text
+    call puts
+.halt:
+    cli
+    hlt
+    jmp .halt
+
+%macro ISR_NOERR 1
+isr%1:
+    push dword 0
+    push dword %1
+    jmp exception_common
+%endmacro
+
+%macro ISR_ERR 1
+isr%1:
+    push dword %1
+    jmp exception_common
+%endmacro
+
+ISR_NOERR 0
+ISR_NOERR 1
+ISR_NOERR 2
+ISR_NOERR 3
+ISR_NOERR 4
+ISR_NOERR 5
+ISR_NOERR 6
+ISR_NOERR 7
+ISR_ERR   8
+ISR_NOERR 9
+ISR_ERR   10
+ISR_ERR   11
+ISR_ERR   12
+ISR_ERR   13
+ISR_ERR   14
+ISR_NOERR 15
+ISR_NOERR 16
+ISR_ERR   17
+ISR_NOERR 18
+ISR_NOERR 19
+ISR_NOERR 20
+ISR_ERR   21
+ISR_NOERR 22
+ISR_NOERR 23
+ISR_NOERR 24
+ISR_NOERR 25
+ISR_NOERR 26
+ISR_NOERR 27
+ISR_NOERR 28
+ISR_ERR   29
+ISR_ERR   30
+ISR_NOERR 31
+
+align 8
+idt:
+    times 256*8 db 0
+idtr:
+    dw 256*8-1
+    dd idt
+
+timer_ticks dd 0
+keyboard_head db 0
+keyboard_tail db 0
+keyboard_buffer times 32 db 0
+exception_text db '  FATAL: CPU exception; system halted.',10,0
 
 ; COM1 boot signal consumed by the host status UI.
 serial_init:
