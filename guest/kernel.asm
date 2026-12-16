@@ -309,6 +309,10 @@ protected_entry:
     mov ebp, cmd_gfx
     call match_command
     jnc .gfx
+    mov esi, input_buffer
+    mov ebp, cmd_ls
+    call match_command
+    jnc .ls
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -345,6 +349,9 @@ protected_entry:
 .alloc_failed:
     mov esi, no_frames_text
     call puts
+    jmp .next
+.ls:
+    call fs_list
     jmp .next
 .gfx:
     cmp byte [vbe_available], 0
@@ -517,6 +524,22 @@ gfx_clear:
     popad
     ret
 
+; Read-only in-memory filesystem catalogue. Files are immutable kernel
+; assets for now; later milestones can replace the table with disk-backed data.
+fs_list:
+    mov esi, fs_header
+    call puts
+    mov ebx, fs_entries
+.next_entry:
+    mov esi, [ebx]
+    test esi, esi
+    jz .done
+    call puts
+    add ebx, 4
+    jmp .next_entry
+.done:
+    ret
+
 ; Match ESI input with EBP command. Carry clear means equal.
 match_command:
 .next_char:
@@ -658,7 +681,12 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls',10,0
+fs_header db '  WebViewOS files:',10,0
+fs_readme_name db '    /README.TXT',10,0
+fs_info_name db '    /SYSTEM/INFO.TXT',10,0
+fs_entries dd fs_readme_name, fs_info_name, 0
+cmd_ls db 'ls',0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
