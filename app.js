@@ -205,12 +205,9 @@
       appendSerial("[WebVM] URL queued until the guest desktop has booted: " + normalized + "\n");
       return;
     }
-    // The guest is Damn Small Linux, which includes Dillo and Firefox.
-    // Open a browser in the guest desktop first; Ctrl+L focuses its location bar.
-    emulator.keyboard_send_scancodes([0x1d, 0x26, 0xa6, 0x9d]);
-    emulator.keyboard_send_text(normalized);
-    emulator.keyboard_send_scancodes([0x1c, 0x9c]);
-    appendSerial("\n[WebVM] Sent URL to the guest browser: " + normalized + "\n");
+    // Send URLs over the emulated COM1 UART. Never type into the boot console.
+    emulator.serial0_send(normalized + "\\n");
+    appendSerial("\n[WebVM] Sent URL over guest serial: " + normalized + "\n");
   }
 
   function sendTerminalCommand(command) {
@@ -267,7 +264,22 @@
       setStatus("Download error", "error");
       progress("Download failed", String(error && (error.message || error) || "Check the VM asset paths."), 0);
     });
-    emulator.add_listener("serial0-output", (text) => appendSerial(String(text)));
+    emulator.add_listener("serial0-output", (output) => {
+      const text = String(output);
+      appendSerial(text);
+      if (text.includes("WEBVIEW_READY")) {
+        vmReady = true;
+        clearTimeout(startupWatchdog);
+        setStatus("Guest ready", "ready");
+        progress("Browser ready", "The guest browser is accepting URLs over serial.", 100);
+        setTimeout(hideProgress, 1000);
+        if (pendingUrl) {
+          const queued = pendingUrl;
+          pendingUrl = "";
+          navigate(queued, false);
+        }
+      }
+    });
     emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
     emulator.add_listener("emulator-ready", () => {
       progress("Starting Linux", "The virtual PC is ready; booting the desktop…", 92);
@@ -278,21 +290,9 @@
       });
     });
     emulator.add_listener("emulator-started", () => {
-      setStatus("Booting desktop", "loading");
-      progress("Linux is booting", "Allow up to 45 seconds for the graphical desktop. Start Dillo or Firefox in the guest.", 96);
-      // v86's started event means CPU execution began, not that Linux finished booting.
-      setTimeout(() => {
-        vmReady = true;
-        clearTimeout(startupWatchdog);
-      setStatus("Guest ready", "ready");
-        progress("Linux desktop ready", "Start Dillo or Firefox in the guest desktop, then use the address bar above.", 100);
-        setTimeout(hideProgress, 1800);
-        if (pendingUrl) {
-          const queued = pendingUrl;
-          pendingUrl = "";
-          navigate(queued, false);
-        }
-      }, 45000);
+      setStatus("Booting guest", "loading");
+      progress("Linux is booting", "Waiting for the guest browser's serial-ready signal…", 96);
+      // CPU start is not guest readiness; WEBVIEW_READY from bootlocal is authoritative.
       if (addressHistory.length === 0) {
         const initial = normalizeUrl($("address").value);
         if (initial) {

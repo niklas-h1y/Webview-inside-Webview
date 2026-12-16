@@ -1,0 +1,155 @@
+name: Build VM image, snapshot and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso cpio gzip wget xz-utils file
+
+      - name: Download Tiny Core and unpack ISO
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/iso build/iso-root build/rootfs iso v86
+          wget -q --show-progress https://mirrors.sau.edu.cn/tinycorelinux/17.x/x86/release/TinyCore-17.1.iso -O build/iso/original.iso
+          xorriso -osirrox on -indev build/iso/original.iso -extract / build/iso-root
+          CORE="$(find build/iso-root -type f -name 'core.gz' -o -name 'tinycore.gz' | head -n 1)"
+          test -n "$CORE"
+          printf '%s\n' "$CORE" > build/core-path.txt
+          gzip -dc "$CORE" | (cd build/rootfs && cpio -idm --no-absolute-filenames)
+
+      - name: Inject serial bridge and rebuild initramfs
+        shell: bash
+        run: |
+          set -euo pipefail
+          install -D -m 755 guest/serial-bridge.sh build/rootfs/opt/serial-bridge.sh
+          touch build/rootfs/opt/bootlocal.sh
+          grep -q 'serial-bridge.sh' build/rootfs/opt/bootlocal.sh || printf '\n/opt/serial-bridge.sh &\n' >> build/rootfs/opt/bootlocal.sh
+          (cd build/rootfs && find . -print0 | cpio --null -o -H newc | gzip -9) > build/custom-core.gz
+          CORE="$(cat build/core-path.txt)"
+          cp build/custom-core.gz "$CORE"
+
+      - name: Repack bootable ISO
+        run: |
+          set -euo pipefail
+          xorriso -as mkisofs -R -J -V WEBVIEW -o iso/linux.iso build/iso-root
+          test -s iso/linux.iso
+          test "$(dd if=iso/linux.iso bs=1 skip=32769 count=5 2>/dev/null)" = CD001
+
+      - name: Download v86 runtime and BIOS
+        run: |
+          set -euo pipefail
+          BASE=https://copy.sh/v86
+          wget -q "$BASE/build/libv86.js" -O v86/libv86.js
+          wget -q "$BASE/build/v86.wasm" -O v86/v86.wasm
+          wget -q "$BASE/bios/seabios.bin" -O v86/seabios.bin
+          wget -q "$BASE/bios/vgabios.bin" -O v86/vgabios.bin
+          test -s v86/libv86.js && test -s v86/v86.wasm
+          test -s v86/seabios.bin && test -s v86/vgabios.bin
+
+      - name: Install Puppeteer
+        run: |
+          npm init -y
+          npm install puppeteer
+
+      - name: Create headless v86 snapshot harness
+        run: |
+          cat > build/snapshot.html <<'EOF'
+          <!doctype html><meta charset="utf-8">
+          <div id="screen"><div></div><canvas></canvas></div>
+          <script src="../v86/libv86.js"></script>
+          <script>
+          window.bootPromise = new Promise((resolve, reject) => {
+            const vm = new V86Starter({
+              wasm_path: "../v86/v86.wasm",
+              memory_size: 512 * 1024 * 1024,
+              vga_memory_size: 8 * 1024 * 1024,
+              bios: { url: "../v86/seabios.bin" },
+              vga_bios: { url: "../v86/vgabios.bin" },
+              cdrom: { url: "../iso/linux.iso" },
+              screen_container: document.getElementById("screen"),
+              autostart: false
+            });
+            window.vm = vm;
+            vm.add_listener("serial0-output", text => {
+              if (String(text).includes("WEBVIEW_READY")) resolve(vm);
+              if (String(text).includes("WEBVIEW_ERROR")) reject(new Error(String(text)));
+            });
+            vm.add_listener("emulator-ready", () => vm.run());
+          });
+          </script>
+          EOF
+
+      - name: Boot guest and export state.bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > build/snapshot.cjs <<'EOF'
+          const fs = require("fs");
+          const path = require("path");
+          const puppeteer = require("puppeteer");
+          (async () => {
+            const browser = await puppeteer.launch({
+              headless: true,
+              args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
+            });
+            try {
+              const page = await browser.newPage();
+              page.on("console", msg => console.log("[guest]", msg.text()));
+              page.on("pageerror", err => console.error(err));
+              await page.goto("file://" + path.resolve("build/snapshot.html"), { waitUntil: "load" });
+              await page.waitForFunction("window.vm !== undefined", { timeout: 60000 });
+              await page.evaluate(() => window.bootPromise);
+              const state = await page.evaluate(async () => {
+                return await new Promise((resolve, reject) => {
+                  window.vm.save_state((error, value) => error ? reject(error) : resolve(value));
+                });
+              });
+              const bytes = await page.evaluate(value => {
+                if (value instanceof ArrayBuffer) return Array.from(new Uint8Array(value));
+                if (ArrayBuffer.isView(value)) return Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
+                throw new Error("Unexpected v86 save_state format; refusing to write a corrupt snapshot");
+              }, state);
+              fs.writeFileSync("state.bin", Buffer.from(bytes));
+              if (!fs.statSync("state.bin").size) throw new Error("Empty snapshot");
+              console.log("Created state.bin:", fs.statSync("state.bin").size, "bytes");
+            } finally {
+              await browser.close();
+            }
+          })().catch(error => { console.error(error); process.exit(1); });
+          EOF
+          node build/snapshot.cjs
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v4
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - name: Deploy Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
