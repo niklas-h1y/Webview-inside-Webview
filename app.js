@@ -340,7 +340,7 @@
     emulator.add_listener("serial0-output", (output) => {
       const text = String(output);
       appendSerial(text);
-      const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER):?([^\r\n]*)/);
+      const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|NETWORK|NETWORK_READY|NETWORK_ERROR|INSTALLING_BROWSER|STARTING_BROWSER):?([^\r\n]*)/);
       if (stage) {
         const labels = {
           BOOT: ["Guest serial bridge started", "Waiting for the Linux desktop…", 94],
