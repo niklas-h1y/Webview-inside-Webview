@@ -38,7 +38,8 @@ jobs:
           CORE="$(find build/iso-root -type f \( -name 'core.gz' -o -name 'tinycore.gz' \) -print -quit)"
           test -n "$CORE"
           printf '%s\n' "$CORE" > build/core-path.txt
-          gzip -dc "$CORE" | (cd build/rootfs && cpio -idm --no-absolute-filenames --exclude='dev/*')
+          gzip -dc "$CORE" > build/core.cpio
+          (cd build/rootfs && cpio -it --quiet -I ../core.cpio | grep -Ev '^(\\./)?dev(/|$)' | cpio -idm --no-absolute-filenames -I ../core.cpio)
 
       - name: Inject serial bridge and rebuild initramfs
         shell: bash
