@@ -10,7 +10,7 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **4. Memory management** — establish a safe memory map, physical page/frame allocation, and paging.
 - [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
 - [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
-- [ ] **7. Storage and filesystems** — build a minimal read-only filesystem path for guest files and browser assets (implementation starting).
+- [ ] **7. Storage and filesystems** — build a minimal read-only filesystem path for guest files and browser assets (in progress: `ls` lists the catalogue; `cat` reads the built-in README; graphics-mode input echo and backspace are enabled).
 - [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser.
 - [ ] **9. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
 - [ ] **10. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
@@ -42,9 +42,12 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Added a basic 8x8 bitmap-font graphics console for 24/32-bpp modes, including text output, line wrapping, and clearing. The existing shell routes output to the framebuffer when graphics mode activation succeeds.
 - Build and deployment succeeded, and guest-side verification confirms clean line breaks, readable bitmap-font output, and a working shell prompt in the framebuffer. The supplied fourteenth screenshot confirms the graphics console is stable enough to close this milestone. Automatic wrapping currently returns to column zero; cursor rendering and scrolling are follow-up polish.
 
-## Milestone 7 implementation starting
+## Milestone 7 implementation in progress
 
-- Begin with a small read-only in-memory filesystem abstraction and shell commands to list and read files. Keep the design compatible with adding a disk-backed filesystem and browser asset loading later.
+- Added a read-only in-memory filesystem catalogue with `/README.TXT` and `/SYSTEM/INFO.TXT`; `ls` lists the entries.
+- Added `cat` to display the built-in README text.
+- Routed typed characters to the graphics framebuffer console and added graphics-mode backspace editing. This makes shell interaction visible in the active display backend.
+- Next: add path-aware file lookup and `cat` support for both listed files, then validate command echo, editing, and file output in the guest.
 
 ## Browser milestone strategy
 
