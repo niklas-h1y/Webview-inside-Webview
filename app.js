@@ -277,7 +277,8 @@
       // v86's started event means CPU execution began, not that Linux finished booting.
       setTimeout(() => {
         vmReady = true;
-        setStatus("Guest ready", "ready");
+        clearTimeout(startupWatchdog);
+      setStatus("Guest ready", "ready");
         progress("Linux desktop ready", "Start Dillo or Firefox in the guest desktop, then use the address bar above.", 100);
         setTimeout(hideProgress, 1800);
         if (pendingUrl) {
@@ -416,21 +417,37 @@
     });
   }
 
-  // Verify deployment assets first, so a missing binary is reported explicitly.
-  async function verifyAssets() {
-    const assets = ["./v86/v86.wasm", "./v86/seabios.bin", "./v86/vgabios.bin", "./iso/linux.iso"];
-    for (const asset of assets) {
-      const response = await fetch(asset, { method: "HEAD", cache: "no-store" });
-      if (!response.ok) throw new Error("Missing VM asset " + asset + " (HTTP " + response.status + "). Redeploy the Pages workflow.");
-    }
-  }
+  // Start v86 directly: it reports its own download progress and errors.
+  // Avoid a separate chain of HEAD requests that can stall silently on mobile browsers.
+  let startupWatchdog = setTimeout(() => {
+    if (vmReady) return;
+    const message = "VM startup is taking longer than 120 seconds. Check the browser console and network access to the v86 assets.";
+    setStatus("Startup timeout", "error");
+    progress("Virtual PC is taking too long", message, 0);
+    appendSerial("[WebVM] " + message + "\n");
+  }, 120000);
 
-  verifyAssets().then(() => initializeVM()).catch((error) => {
+  window.addEventListener("error", (event) => {
+    if (!vmReady && event.message) {
+      appendSerial("[WebVM] Browser error: " + event.message + "\n");
+    }
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    if (!vmReady) {
+      const reason = event.reason && (event.reason.message || event.reason);
+      appendSerial("[WebVM] Startup rejection: " + String(reason || "Unknown error") + "\n");
+    }
+  });
+
+  try {
+    initializeVM();
+  } catch (error) {
+    clearTimeout(startupWatchdog);
     console.error(error);
     setStatus("VM unavailable", "error");
-    progress("Could not start virtual PC", error.message, 0);
-    appendSerial("[WebVM] Startup error: " + error.message + "\n");
-  });
+    progress("Could not start virtual PC", error.message || String(error), 0);
+    appendSerial("[WebVM] Startup error: " + (error.message || String(error)) + "\n");
+  }
 
   // Expose state operations for debugging and console use.
   window.save_state = save_state;
