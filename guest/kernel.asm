@@ -369,7 +369,7 @@ collect_e820:
     test ebx, ebx
     jnz .next_entry
 .done:
-    mov [memory_map_count], bp
+    mov [memory_map_count - 0x10000], bp
     pop bp
     pop di
     pop es
