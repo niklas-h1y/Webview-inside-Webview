@@ -48,7 +48,7 @@ jobs:
           install -D -m 755 guest/serial-bridge.sh build/rootfs/opt/serial-bridge.sh
           touch build/rootfs/opt/bootlocal.sh
           grep -q 'serial-bridge.sh' build/rootfs/opt/bootlocal.sh || printf '\n/opt/serial-bridge.sh &\n' >> build/rootfs/opt/bootlocal.sh
-          (cd build/rootfs && find . -print0 | cpio --null -o -H newc | gzip -9) > build/custom-core.gz
+          sudo bash -c 'cd build/rootfs && find . -print0 | cpio --null -o -H newc | gzip -9' > build/custom-core.gz
           CORE="$(cat build/core-path.txt)"
           cp build/custom-core.gz "$CORE"
 
