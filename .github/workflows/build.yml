@@ -40,7 +40,7 @@ jobs:
           # Extract as root so the original initramfs UID/GID ownership and
           # device nodes survive. Extracting as the runner user silently turns
           # root-owned Tiny Core system files into an unprivileged filesystem.
-          sudo cpio -idm --no-absolute-filenames -D build/rootfs -I build/core.cpio
+          sudo cpio -idm --no-absolute-filenames -D "$GITHUB_WORKSPACE/build/rootfs" -I "$GITHUB_WORKSPACE/build/core.cpio"
           sudo chown 0:0 build/rootfs
 
       - name: Inject serial bridge and rebuild initramfs
