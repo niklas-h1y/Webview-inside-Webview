@@ -125,10 +125,48 @@ find_vbe_mode:
     je .done
     jmp .next_mode
 .done:
+    cmp byte [vbe_mode_found - 0x10000], 0
+    je .restore
+    call activate_vbe_mode
+.restore:
     pop es
     popad
     mov ax, cs
     mov ds, ax
+    ret
+
+; Obtain the BIOS 8x8 font, copy it below 1 MiB, then activate the chosen
+; VBE mode with its linear framebuffer enabled.
+activate_vbe_mode:
+    pushad
+    push es
+    mov ax, 0x1130
+    mov bh, 0x03
+    int 0x10
+    push es
+    push bp
+    xor ax, ax
+    mov es, ax
+    mov di, 0x7000
+    pop si
+    pop ds
+    mov cx, 2048
+    rep movsb
+    mov ax, cs
+    mov ds, ax
+    mov bx, [vbe_selected_mode - 0x10000]
+    or bx, 0x4000
+    mov ax, 0x4F02
+    int 0x10
+    cmp ax, 0x004F
+    jne .failed
+    mov byte [vbe_mode_active - 0x10000], 1
+    jmp .done
+.failed:
+    mov byte [vbe_mode_active - 0x10000], 0
+.done:
+    pop es
+    popad
     ret
 
 align 8
@@ -310,6 +348,13 @@ protected_entry:
     call newline
     jmp .next
 .clear:
+    cmp byte [vbe_mode_active], 0
+    je .clear_text
+    call gfx_clear
+    mov dword [gfx_cursor_x], 0
+    mov dword [gfx_cursor_y], 0
+    jmp .next
+.clear_text:
     mov edi, 0xB8000
     mov ecx, 2000
     mov ax, 0x0720
@@ -321,11 +366,16 @@ protected_entry:
     call puts
     jmp .shell
 
-; Print zero-terminated DS:ESI to VGA text memory.
+; Print zero-terminated DS:ESI to the active console.
 puts:
     lodsb
     test al, al
     jz .done
+    cmp byte [vbe_mode_active], 0
+    je .text_console
+    call gfx_put_char
+    jmp puts
+.text_console:
     cmp al, 10
     je .linefeed
     cmp al, 13
@@ -341,6 +391,18 @@ puts:
     ret
 
 newline:
+    cmp byte [vbe_mode_active], 0
+    je .text_newline
+    mov dword [gfx_cursor_x], 0
+    add dword [gfx_cursor_y], 8
+    mov eax, [gfx_cursor_y]
+    cmp eax, [gfx_height]
+    jb .newline_done
+    mov dword [gfx_cursor_y], 0
+    call gfx_clear
+.newline_done:
+    ret
+.text_newline:
     mov eax, edi
     sub eax, 0xB8000
     xor edx, edx
@@ -350,6 +412,84 @@ newline:
     imul eax, 160
     add eax, 0xB8000
     mov edi, eax
+    ret
+
+; Draw an 8x8 BIOS-font character in white on a black background.
+; AL contains the character. Coordinates and framebuffer geometry are pixels.
+gfx_put_char:
+    pushad
+    movzx ebx, al
+    shl ebx, 3
+    add ebx, 0x7000
+    xor ebp, ebp
+.row:
+    mov dl, [ebx+ebp]
+    mov [gfx_glyph_row], dl
+    xor ecx, ecx
+.column:
+    mov eax, [gfx_framebuffer]
+    mov edx, ebp
+    imul edx, [gfx_pitch]
+    mov esi, [gfx_cursor_x]
+    add esi, ecx
+    movzx edi, byte [gfx_bpp]
+    shr edi, 3
+    imul esi, edi
+    add edx, esi
+    add eax, edx
+    test byte [gfx_glyph_row], 0x80
+    jz .background
+    cmp byte [gfx_bpp], 32
+    jne .foreground24
+    mov dword [eax], 0x00FFFFFF
+    jmp .pixel_done
+.foreground24:
+    mov word [eax], 0xFFFF
+    mov byte [eax+2], 0xFF
+    jmp .pixel_done
+.background:
+    cmp byte [gfx_bpp], 32
+    jne .background24
+    mov dword [eax], 0
+    jmp .pixel_done
+.background24:
+    mov word [eax], 0
+    mov byte [eax+2], 0
+.pixel_done:
+    shl byte [gfx_glyph_row], 1
+    inc ecx
+    cmp ecx, 8
+    jb .column
+    inc ebp
+    cmp ebp, 8
+    jb .row
+    add dword [gfx_cursor_x], 8
+    mov eax, [gfx_cursor_x]
+    cmp eax, [gfx_width]
+    jb .done
+    mov dword [gfx_cursor_x], 0
+    add dword [gfx_cursor_y], 8
+    mov eax, [gfx_cursor_y]
+    cmp eax, [gfx_height]
+    jb .done
+    mov dword [gfx_cursor_y], 0
+    call gfx_clear
+.done:
+    popad
+    ret
+
+; Clear the mapped framebuffer. The mapping covers one 4 MiB window.
+gfx_clear:
+    pushad
+    mov edi, [gfx_framebuffer]
+    mov eax, [gfx_pitch]
+    movzx ecx, word [vbe_height]
+    mul ecx
+    mov ecx, eax
+    shr ecx, 2
+    xor eax, eax
+    rep stosd
+    popad
     ret
 
 ; Match ESI input with EBP command. Carry clear means equal.
@@ -505,6 +645,7 @@ gfx_unavailable_text db '  VBE controller not detected; keeping text mode.',10,0
 cmd_gfx db 'gfx',0
 vbe_available db 0
 vbe_mode_found db 0
+vbe_mode_active db 0
 vbe_bpp db 0
 vbe_modes_offset dw 0
 vbe_modes_segment dw 0
@@ -514,6 +655,15 @@ vbe_pitch dw 0
 vbe_width dw 0
 vbe_height dw 0
 vbe_framebuffer dd 0
+gfx_framebuffer dd 0
+gfx_physical_page dd 0
+gfx_pitch dd 0
+gfx_width dd 0
+gfx_height dd 0
+gfx_cursor_x dd 0
+gfx_cursor_y dd 0
+gfx_glyph_row db 0
+gfx_bpp db 0
 about_text db '  WebViewOS 32-bit protected-mode kernel.',10,0
 version_text db '  WebViewOS kernel prototype 0.3 (32-bit protected mode)',10,0
 cmd_help db 'help',0
@@ -621,6 +771,43 @@ paging_init:
     loop .fill_table
 
     mov dword [0x91000], 0x00092003
+
+    ; Map a 4 MiB window for the VBE linear framebuffer at 0xE0000000.
+    ; The physical base is rounded down to a page boundary; the original
+    ; low 12-bit offset is retained in gfx_framebuffer.
+    cmp byte [vbe_mode_active], 0
+    je .no_framebuffer
+    mov edi, 0x93000
+    xor eax, eax
+    mov ecx, 1024
+    rep stosd
+    mov eax, [vbe_framebuffer]
+    and eax, 0xFFFFF000
+    mov [gfx_physical_page], eax
+    mov edx, eax
+    mov edi, 0x93000
+    mov ecx, 1024
+.framebuffer_table:
+    mov eax, edx
+    or eax, 3
+    mov [edi], eax
+    add edx, 0x1000
+    add edi, 4
+    loop .framebuffer_table
+    mov dword [0x91000 + 896*4], 0x00093003
+    mov eax, [vbe_framebuffer]
+    and eax, 0x00000FFF
+    add eax, 0xE0000000
+    mov [gfx_framebuffer], eax
+    movzx eax, word [vbe_pitch]
+    mov [gfx_pitch], eax
+    movzx eax, word [vbe_width]
+    mov [gfx_width], eax
+    movzx eax, word [vbe_height]
+    mov [gfx_height], eax
+    mov al, [vbe_bpp]
+    mov [gfx_bpp], al
+.no_framebuffer:
     mov eax, 0x00091000
     mov cr3, eax
     mov eax, cr0
