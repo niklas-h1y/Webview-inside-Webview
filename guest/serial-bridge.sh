@@ -10,8 +10,8 @@ emit() {
 # Bring up v86's emulated NE2000 adapter before attempting to install a browser.
 # Load the standard 8250 UART driver before waiting for COM1 to appear.
 if command -v modprobe >/dev/null 2>&1; then
-  modprobe 8250 2>>"$LOG" || true
-  modprobe serial8250 2>>"$LOG" || true
+  modprobe 8250 >/dev/null 2>&1 || true
+  modprobe serial8250 >/dev/null 2>&1 || true
 fi
 tries=0
 while [ ! -c "$SERIAL" ] && [ "$tries" -lt 30 ]; do
@@ -26,11 +26,11 @@ stty -F "$SERIAL" 115200 raw -echo -ixon -ixoff 2>/dev/null || true
 
 emit "WEBVIEW_BOOT"
 if command -v modprobe >/dev/null 2>&1; then
-  modprobe 8390 2>>"$LOG" || true
-  modprobe ne2k-pci 2>>"$LOG" || true
+  modprobe 8390 >/dev/null 2>&1 || true
+  modprobe ne2k-pci >/dev/null 2>&1 || true
 fi
 if command -v ifconfig >/dev/null 2>&1; then
-  ifconfig eth0 up 2>>"$LOG" || true
+  ifconfig eth0 up >/dev/null 2>&1 || true
 fi
 
 NETWORK_OK=0
@@ -76,7 +76,7 @@ if ! command -v dillo >/dev/null 2>&1; then
   if command -v tce-load >/dev/null 2>&1; then
     # -w downloads Dillo and its dependencies; -i loads it for this session
     # and records it for subsequent boots when Tiny Core has persistent TCE storage.
-    if ! tce-load -wil dillo >>"$LOG" 2>&1; then
+    if ! tce-load -wi dillo >>"$LOG" 2>&1; then
       emit "WEBVIEW_ERROR: Dillo install failed; check /tmp/webview-serial.log and guest networking"
       exit 1
     fi
