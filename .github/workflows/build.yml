@@ -21,66 +21,36 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install image tools
+      - name: Install WebViewOS build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xorriso cpio gzip wget xz-utils file
+          sudo apt-get install -y nasm xorriso
 
-      - name: Download Tiny Core and unpack ISO
+      - name: Assemble the WebViewOS boot sector and kernel
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p build/iso build/iso-root build/rootfs iso v86
-          wget -q --show-progress https://mirrors.sau.edu.cn/tinycorelinux/17.x/x86/release/TinyCore-17.1.iso -O build/iso/original.iso
-          xorriso -osirrox on -indev build/iso/original.iso -extract / build/iso-root
-          CORE="$(find build/iso-root -type f \( -name 'core.gz' -o -name 'tinycore.gz' \) -print -quit)"
-          test -n "$CORE"
-          printf '%s\n' "$CORE" > build/core-path.txt
-          gzip -dc "$CORE" > build/core.cpio
-          # Extract as root so the original initramfs UID/GID ownership and
-          # device nodes survive. Extracting as the runner user silently turns
-          # root-owned Tiny Core system files into an unprivileged filesystem.
-          sudo cpio -idm --no-absolute-filenames -D "$GITHUB_WORKSPACE/build/rootfs" -I "$GITHUB_WORKSPACE/build/core.cpio"
-          sudo chown 0:0 build/rootfs
+          mkdir -p build iso v86
+          nasm -f bin guest/boot.asm -o build/boot.bin
+          nasm -f bin guest/kernel.asm -o build/kernel.bin
+          test "$(stat -c%s build/boot.bin)" -eq 512
+          test "$(stat -c%s build/kernel.bin)" -le 2048
 
-      - name: Skip optional Tiny Core extensions for faster boot
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Keep the vendor kernel and initramfs byte-for-byte unchanged.
-          # Tiny Core's "base" boot code skips extension scanning/loading,
-          # which can stall for a long time when running from emulated CD-ROM.
-          CFG="$(find build/iso-root -type f \( -iname 'isolinux.cfg' -o -iname 'syslinux.cfg' \) -print -quit)"
-          test -n "$CFG"
-          cp "$CFG" build/boot-config.original
-          python3 - "$CFG" <<'PY'
-          import pathlib, re, sys
-          p = pathlib.Path(sys.argv[1])
-          s = p.read_text(errors="replace")
-          lines = []
-          changed = False
-          for line in s.splitlines():
-              if re.match(r"^\s*APPEND\b", line, re.I) and not re.search(r"(^|\s)base(\s|$)", line):
-                  line += " base"
-                  changed = True
-              lines.append(line)
-          if not changed:
-              raise SystemExit("No APPEND boot line found to add base boot code")
-          p.write_text("\\n".join(lines) + "\\n")
-          PY
+          # Build a standard 1.44 MB El Torito floppy-emulation image.
+          dd if=/dev/zero of=build/webviewos.img bs=512 count=2880 status=none
+          dd if=build/boot.bin of=build/webviewos.img conv=notrunc status=none
+          dd if=build/kernel.bin of=build/webviewos.img bs=512 seek=1 conv=notrunc status=none
 
-      - name: Repack bootable ISO with original kernel and initramfs
-        run: |
-          set -euo pipefail
-          xorriso -as mkisofs -R -J -V WEBVIEW \
-            -b boot/isolinux/isolinux.bin \
-            -c boot/isolinux/boot.cat \
-            -no-emul-boot -boot-load-size 4 -boot-info-table \
-            -o iso/linux.iso build/iso-root
+          mkdir -p build/cdroot/boot
+          cp build/webviewos.img build/cdroot/boot/webviewos.img
+          xorriso -as mkisofs -R -J -V WEBVIEWOS \
+            -b boot/webviewos.img -c boot/boot.cat \
+            -o iso/linux.iso build/cdroot
           test -s iso/linux.iso
-          # GitHub Pages static hosting uses fixed-size v86 part files.
+
+          # v86's static image loader uses fixed-size parts on GitHub Pages.
           python3 - <<'PY'
-          import os
+          import math, os
           chunk_size = 4 * 1024 * 1024
           source = "iso/linux.iso"
           total = os.path.getsize(source)
@@ -91,8 +61,8 @@ jobs:
                   with open(f"iso/linux-{start}-{start + chunk_size}.iso", "wb") as part:
                       part.write(chunk)
           with open("iso/linux.iso.size", "w", encoding="ascii") as manifest:
-              manifest.write(str(total) + chr(10))
-          print(f"Split {total} original ISO bytes into {(total + chunk_size - 1) // chunk_size} chunks")
+              manifest.write(str(total) + "\\n")
+          print(f"Built WebViewOS ISO: {total} bytes ({math.ceil(total/chunk_size)} chunks)")
           PY
 
       - name: Download v86 runtime and BIOS
@@ -106,30 +76,30 @@ jobs:
           test -s v86/libv86.js && test -s v86/v86.wasm
           test -s v86/seabios.bin && test -s v86/vgabios.bin
 
-      - name: Verify deployable site assets
+      - name: Verify the static site
         run: |
           set -euo pipefail
           test -s index.html
           test -s app.js
-          test -s guest/serial-bridge.sh
+          test -s guest/boot.asm
+          test -s guest/kernel.asm
           test -s iso/linux.iso
+          test -s iso/linux.iso.size
           test -s v86/libv86.js
           test -s v86/v86.wasm
           test -s v86/seabios.bin
           test -s v86/vgabios.bin
 
-      - name: Assemble clean Pages site
+      - name: Assemble GitHub Pages site
         run: |
           set -euo pipefail
-          mkdir -p site
-          cp index.html app.js browser.js compiler.js styles.css manifest.json sw.js icon.svg site/
           mkdir -p site/iso
+          cp index.html app.js browser.js compiler.js styles.css manifest.json sw.js icon.svg site/
           cp iso/linux-*.iso iso/linux.iso.size site/iso/
           cp -a v86 site/
           test -s site/index.html
           test -s site/iso/linux.iso.size
           test -s site/iso/linux-0-4194304.iso
-          test -s site/v86/libv86.js
           du -sh site
 
       - name: Configure GitHub Pages
