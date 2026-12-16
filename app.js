@@ -19,6 +19,7 @@
 
   let emulator = null;
   let vmReady = false;
+  let imageLoadFailed = false;
   let serialBuffer = "";
   const diagnosticEntries = [];
   let diagnosticsPaused = false;
@@ -288,11 +289,28 @@
         "then refresh the page after the Pages deployment finishes."
       );
     }
-    progress("Preparing virtual PC", "Downloading BIOS, emulator and guest image…", 8);
+    progress("Preparing virtual PC", "Checking the split guest image…", 6);
     setStatus("Loading", "loading");
+    const sizeResponse = await fetch("./iso/linux.iso.size", { cache: "no-store" });
+    if (!sizeResponse.ok) {
+      throw new Error("Guest image size manifest could not be loaded (HTTP " + sizeResponse.status + ").");
+    }
+    const imageSize = Number((await sizeResponse.text()).trim());
+    if (!Number.isSafeInteger(imageSize) || imageSize <= 0) {
+      throw new Error("Guest image size manifest is invalid.");
+    }
+    const imageChunkSize = 4 * 1024 * 1024;
+    logDiagnostic("info", "storage", "Guest ISO: " + imageSize.toLocaleString() + " bytes; loading in " + (Math.ceil(imageSize / imageChunkSize)) + " static-hosting chunks.");
 
     const config = {
       ...VM_CONFIG,
+      cdrom: {
+        url: "./iso/linux.iso",
+        async: true,
+        size: imageSize,
+        use_parts: true,
+        fixed_chunk_size: imageChunkSize
+      },
       screen_container: $("screen_container"),
       memory_size: 256 * 1024 * 1024,
       autostart: false
@@ -309,9 +327,14 @@
       }
     });
     emulator.add_listener("download-error", (error) => {
+      imageLoadFailed = true;
       clearTimeout(startupWatchdog);
+      const fileName = error && error.file_name ? error.file_name : "unknown VM asset";
+      const requestStatus = error && error.request && error.request.status ? " (HTTP " + error.request.status + ")" : "";
+      const message = "Failed to load " + fileName + requestStatus + ". " + (error && error.message ? error.message : "The browser could not retrieve this VM asset.");
       setStatus("Download error", "error");
-      progress("Download failed", String(error && (error.message || error) || "Check the VM asset paths."), 0);
+      progress("Download failed", message, 0);
+      logDiagnostic("error", "network", message);
     });
     emulator.add_listener("serial0-output", (output) => {
       const text = String(output);
@@ -351,10 +374,15 @@
       }
     });
     emulator.add_listener("emulator-ready", () => {
+      if (imageLoadFailed) {
+        setStatus("Guest image unavailable", "error");
+        progress("Linux image could not be loaded", "The emulator is not starting because one or more VM assets failed to download. Open Diagnostics for the failed filename.", 0);
+        return;
+      }
       // No CI snapshot is currently published; start the guest immediately.
       progress("Starting Linux", "Launching the Tiny Core guest…", 92);
       setStatus("Booting Linux", "loading");
-      logDiagnostic("info", "emulator", "Emulator is ready; starting virtual CPU.");
+      logDiagnostic("info", "emulator", "Emulator assets loaded; starting virtual CPU.");
       emulator.run().catch((error) => {
         setStatus("Boot failed", "error");
         logDiagnostic("error", "emulator", "VM run failed: " + (error.message || String(error)));
