@@ -19,6 +19,7 @@
 
   let emulator = null;
   let vmReady = false;
+  let vmStarted = false;
   let imageLoadFailed = false;
   let serialBuffer = "";
   const diagnosticEntries = [];
@@ -201,7 +202,7 @@
   }
 
   function sendScancodes(codes) {
-    if (!emulator || !vmReady) return;
+    if (!emulator || !vmStarted) return;
     emulator.keyboard_send_scancodes(codes);
   }
 
@@ -390,8 +391,13 @@
       });
     });
     emulator.add_listener("emulator-started", () => {
-      setStatus("Booting guest", "loading");
-      progress("Linux is booting", "Waiting for the guest serial bridge to report its startup stage…", 96);
+      vmStarted = true;
+      setStatus("Linux running · browser starting", "loading");
+      progress("Linux is booting", "The virtual desktop is running. The guest browser bridge is still starting in the background.", 96);
+      // The guest display is already live; get the loading card out of the way
+      // so mouse, keyboard and desktop interaction are immediately available.
+      hideProgress();
+      logDiagnostic("info", "emulator", "Guest CPU started; loading overlay hidden and desktop input enabled.");
       // CPU start is not guest readiness; WEBVIEW_READY from bootlocal is authoritative.
       if (addressHistory.length === 0) {
         const initial = normalizeUrl($("address").value);
@@ -400,7 +406,7 @@
           historyIndex = 0;
         }
       }
-      appendSerial("\n[WebVM] Emulator started. Guest image must provide a serial shell and NetSurf.\n");
+      appendSerial("\n[WebVM] Emulator started. Guest image must provide a serial browser bridge.\n");
     });
     setCanvasDisplay();
   }
@@ -447,12 +453,12 @@
   };
   $("virtual_keyboard").addEventListener("click", (event) => {
     const key = event.target.closest("[data-vkey]");
-    if (!key || !emulator || !vmReady) return;
+    if (!key || !emulator || !vmStarted) return;
     const sequence = virtualKeySequences[key.dataset.vkey];
     if (sequence) emulator.keyboard_send_scancodes(sequence);
   });
   $("keyboard_send").addEventListener("click", () => {
-    if (!emulator || !vmReady) return;
+    if (!emulator || !vmStarted) return;
     const input = $("guest_text");
     if (input.value) emulator.keyboard_send_text(input.value);
     input.value = "";
