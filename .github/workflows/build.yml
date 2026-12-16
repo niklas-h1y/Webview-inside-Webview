@@ -57,9 +57,17 @@ jobs:
       - name: Repack bootable ISO
         run: |
           set -euo pipefail
-          xorriso -as mkisofs -R -J -V WEBVIEW -o iso/linux.iso build/iso-root
+          # Preserve Tiny Core's ISOLINUX BIOS boot path when rebuilding the ISO.
+          test -s build/iso-root/boot/isolinux/isolinux.bin
+          xorriso -as mkisofs -R -J -V WEBVIEW \
+            -b boot/isolinux/isolinux.bin \
+            -c boot/isolinux/boot.cat \
+            -no-emul-boot -boot-load-size 4 -boot-info-table \
+            -o iso/linux.iso build/iso-root
           test -s iso/linux.iso
           test "$(dd if=iso/linux.iso bs=1 skip=32769 count=5 2>/dev/null)" = CD001
+          xorriso -indev iso/linux.iso -report_el_torito plain 2>&1 | tee build/eltorito-report.txt
+          grep -q "El Torito" build/eltorito-report.txt
 
       - name: Download v86 runtime and BIOS
         run: |
