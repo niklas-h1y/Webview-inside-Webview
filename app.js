@@ -234,8 +234,13 @@
   }
 
   async function initializeVM() {
-    if (typeof window.V86 !== "function") {
-      throw new Error("v86 library missing. Add ./v86/libv86.js and ./v86/v86.wasm.");
+    const V86Constructor = window.V86 || window.V86Starter;
+    if (typeof V86Constructor !== "function") {
+      throw new Error(
+        "v86 library did not load from ./v86/libv86.js (expected window.V86). " +
+        "Check that the deployment contains ./v86/libv86.js and ./v86/v86.wasm, " +
+        "then refresh the page after the Pages deployment finishes."
+      );
     }
     progress("Preparing virtual PC", "Downloading BIOS, emulator and guest image…", 8);
     setStatus("Loading", "loading");
@@ -249,7 +254,7 @@
     // Explicit canvas/text children are used by v86 as its screen output targets.
     config.screen_container = $("screen_container");
     // Register listeners before starting the CPU so startup errors are visible.
-    emulator = new V86(config);
+    emulator = new V86Constructor(config);
 
     emulator.add_listener("download-progress", (event) => {
       if (event && Number.isFinite(event.loaded) && Number.isFinite(event.total) && event.total > 0) {

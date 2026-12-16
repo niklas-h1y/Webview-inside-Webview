@@ -1,4 +1,4 @@
-const CACHE_NAME = "webvm-pwa-v2";
+const CACHE_NAME = "webvm-pwa-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -6,26 +6,31 @@ const APP_SHELL = [
   "./app.js",
   "./manifest.json"
 ];
-const VM_ASSETS = [
+const SMALL_VM_ASSETS = [
   "./v86/libv86.js",
   "./v86/v86.wasm",
   "./v86/seabios.bin",
-  "./v86/vgabios.bin",
-  "./iso/linux.iso"
+  "./v86/vgabios.bin"
 ];
+const ISO_PATH = new URL("./iso/linux.iso", self.location).pathname;
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await cache.addAll(APP_SHELL);
-    // Large VM assets are optional during install: cache any that are present,
-    // but do not prevent the PWA shell from installing if a guest ISO is absent.
-    await Promise.all(VM_ASSETS.map(async (path) => {
+
+    // Cache only small runtime files. Never eagerly download the guest ISO.
+    await Promise.all(SMALL_VM_ASSETS.map(async (path) => {
       try {
         const response = await fetch(path, { cache: "no-cache" });
-        if (response.ok) await cache.put(path, response);
-      } catch (_) { /* Asset will be fetched normally when the VM starts. */ }
+        if (response.ok && response.type !== "opaque") {
+          await cache.put(path, response);
+        }
+      } catch (error) {
+        console.warn("Could not cache VM asset:", path, error);
+      }
     }));
+
     await self.skipWaiting();
   })());
 });
@@ -33,8 +38,10 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter((key) => key.startsWith("webvm-pwa-") && key !== CACHE_NAME)
-      .map((key) => caches.delete(key)));
+    await Promise.all(
+      keys.filter((key) => key.startsWith("webvm-pwa-") && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))
+    );
     await self.clients.claim();
   })());
 });
@@ -42,17 +49,34 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   if (request.method !== "GET") return;
+
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Preserve v86 range requests and avoid caching the large ISO.
+  if (url.pathname === ISO_PATH || request.headers.has("Range")) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
+
     try {
       const response = await fetch(request);
-      if (response.ok && (APP_SHELL.includes(url.pathname.slice(self.location.pathname.length - 1)) ||
-          /\.(wasm|bin|iso|js|css|html|json)$/.test(url.pathname))) {
-        cache.put(request, response.clone()).catch(() => {});
+      if (!response.ok) return response;
+
+      const isShell = APP_SHELL.some(
+        (path) => new URL(path, self.location).pathname === url.pathname
+      );
+      const isRuntime = SMALL_VM_ASSETS.some(
+        (path) => new URL(path, self.location).pathname === url.pathname
+      );
+
+      if (isShell || isRuntime) {
+        await cache.put(request, response.clone());
       }
       return response;
     } catch (error) {
