@@ -20,6 +20,9 @@
   let emulator = null;
   let vmReady = false;
   let serialBuffer = "";
+  const diagnosticEntries = [];
+  let diagnosticsPaused = false;
+  const MAX_DIAGNOSTICS = 5000;
   let serialDrawerOpen = false;
   let virtualKeyboardOpen = false;
   let pendingUrl = "";
@@ -46,13 +49,59 @@
     $("progress_overlay").classList.remove("hidden");
   }
 
+  function inferSeverity(message) {
+    if (/\\b(error|failed|failure|fatal|exception|denied|unable|timeout|timed out)\\b/i.test(message)) return "error";
+    if (/\\b(warn|warning|retry|deprecated|slow|not found|missing)\\b/i.test(message)) return "warning";
+    if (/\\b(debug|trace)\\b/i.test(message)) return "debug";
+    return "info";
+  }
+
+  function renderDiagnostics() {
+    const level = $("diagnostic_level").value;
+    const category = $("diagnostic_category").value;
+    const query = $("diagnostic_search").value.trim().toLowerCase();
+    const filtered = diagnosticEntries.filter((entry) =>
+      (level === "all" || entry.level === level) &&
+      (category === "all" || entry.category === category) &&
+      (!query || entry.message.toLowerCase().includes(query) || entry.category.includes(query))
+    );
+    $("serial_output").textContent = filtered.map((entry) =>
+      "[" + entry.time + "] [" + entry.level.toUpperCase() + "] [" + entry.category.toUpperCase() + "] " + entry.message
+    ).join("\\n");
+    $("serial_output").scrollTop = $("serial_output").scrollHeight;
+    const counts = ["info","warning","error","debug"].map((name) =>
+      name + " " + diagnosticEntries.filter((entry) => entry.level === name).length
+    ).join(" · ");
+    $("diagnostic_counts").textContent = filtered.length + "/" + diagnosticEntries.length + " shown · " + counts;
+  }
+
+  function logDiagnostic(level, category, message) {
+    if (message === undefined || message === null || message === "") return;
+    const text = String(message).replace(/\\r/g, "").trim();
+    if (!text) return;
+    const inferred = level || inferSeverity(text);
+    diagnosticEntries.push({
+      time: new Date().toLocaleTimeString(),
+      level: inferred,
+      category: category || "system",
+      message: text
+    });
+    if (diagnosticEntries.length > MAX_DIAGNOSTICS) diagnosticEntries.splice(0, diagnosticEntries.length - MAX_DIAGNOSTICS);
+    if (!diagnosticsPaused) renderDiagnostics();
+  }
+
   function appendSerial(text) {
     if (!text) return;
     serialBuffer += text;
     if (serialBuffer.length > 120000) serialBuffer = serialBuffer.slice(-90000);
-    const output = $("serial_output");
-    output.textContent = serialBuffer;
-    output.scrollTop = output.scrollHeight;
+    const lines = String(text).split(/\\r?\\n/).filter((line) => line.trim());
+    for (const line of lines) {
+      let category = "serial";
+      if (/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER|READY|ERROR)/.test(line)) category = "boot";
+      else if (/network|relay|socket|fetch|download/i.test(line)) category = "network";
+      else if (/save|restore|indexeddb|storage/i.test(line)) category = "storage";
+      logDiagnostic(null, category, line);
+    }
   }
 
   function openDatabase() {
@@ -306,8 +355,10 @@
       // No CI snapshot is currently published; start the guest immediately.
       progress("Starting Linux", "Launching the Tiny Core guest…", 92);
       setStatus("Booting Linux", "loading");
+      logDiagnostic("info", "emulator", "Emulator is ready; starting virtual CPU.");
       emulator.run().catch((error) => {
         setStatus("Boot failed", "error");
+        logDiagnostic("error", "emulator", "VM run failed: " + (error.message || String(error)));
         progress("Linux could not start", error.message || String(error), 0);
       });
     });
@@ -387,7 +438,49 @@
     }
   });
   $("serial_close").addEventListener("click", () => toggleSerial(false));
-  $("clear_serial").addEventListener("click", () => { serialBuffer = ""; $("serial_output").textContent = ""; });
+  $("clear_serial").addEventListener("click", () => {
+    serialBuffer = "";
+    diagnosticEntries.length = 0;
+    renderDiagnostics();
+  });
+  ["diagnostic_level", "diagnostic_category", "diagnostic_search"].forEach((id) =>
+    $(id).addEventListener(id === "diagnostic_search" ? "input" : "change", renderDiagnostics)
+  );
+  $("pause_diagnostics").addEventListener("click", () => {
+    diagnosticsPaused = !diagnosticsPaused;
+    $("pause_diagnostics").textContent = diagnosticsPaused ? "Resume" : "Pause";
+    $("pause_diagnostics").setAttribute("aria-pressed", String(diagnosticsPaused));
+    if (!diagnosticsPaused) renderDiagnostics();
+  });
+  $("copy_diagnostics").addEventListener("click", async () => {
+    const level = $("diagnostic_level").value;
+    const category = $("diagnostic_category").value;
+    const query = $("diagnostic_search").value.trim().toLowerCase();
+    const filtered = diagnosticEntries.filter((entry) =>
+      (level === "all" || entry.level === level) &&
+      (category === "all" || entry.category === category) &&
+      (!query || entry.message.toLowerCase().includes(query) || entry.category.includes(query))
+    );
+    const content = filtered.map((entry) =>
+      "[" + entry.time + "] [" + entry.level.toUpperCase() + "] [" + entry.category.toUpperCase() + "] " + entry.message
+    ).join("\\n");
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(content);
+      else {
+        const temporary = document.createElement("textarea");
+        temporary.value = content;
+        temporary.style.position = "fixed";
+        temporary.style.opacity = "0";
+        document.body.appendChild(temporary);
+        temporary.select();
+        document.execCommand("copy");
+        temporary.remove();
+      }
+      logDiagnostic("info", "system", "Copied " + filtered.length + " filtered diagnostic entries.");
+    } catch (error) {
+      logDiagnostic("error", "system", "Could not copy diagnostics: " + (error.message || String(error)));
+    }
+  });
   $("serial_form").addEventListener("submit", (event) => {
     event.preventDefault();
     const input = $("serial_input");
@@ -468,6 +561,8 @@
       });
     });
   }
+
+  logDiagnostic("info", "system", "Diagnostics initialized.");
 
   // Start v86 directly: it reports its own download progress and errors.
   // Avoid a separate chain of HEAD requests that can stall silently on mobile browsers.
