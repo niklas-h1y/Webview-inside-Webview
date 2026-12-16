@@ -47,7 +47,7 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Added a read-only in-memory filesystem catalogue with `/README.TXT` and `/SYSTEM/INFO.TXT`; `ls` lists the entries.
 - Added `cat` to display the built-in README text.
 - Routed typed characters to the graphics framebuffer console and added graphics-mode backspace editing. This makes shell interaction visible in the active display backend.
-- Next: add path-aware file lookup and `cat` support for both listed files, then validate command echo, editing, and file output in the guest.
+- Next: add path-aware `cat /README.TXT` and `cat /SYSTEM/INFO.TXT` lookup, visible graphics-mode keyboard echo, and basic backspace editing. Guest verification is still required; disk-backed storage and HTML asset loading remain future work.
 
 ## Browser milestone strategy
 
