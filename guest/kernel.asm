@@ -11,6 +11,7 @@ start:
 
     ; Ask the BIOS for the physical memory map while BIOS services are available.
     call collect_e820
+    call detect_vbe
 
     ; Enable A20 through the fast gate.
     in al, 0x92
@@ -24,6 +25,33 @@ start:
     or eax, 1
     mov cr0, eax
     jmp dword 0x08:protected_entry
+
+; Query VBE 2.0+ controller information while BIOS video services are available.
+; The information block is placed at physical 0x6000 and remains readable
+; after entering protected mode (inside the initial identity map).
+detect_vbe:
+    push es
+    push di
+    xor ax, ax
+    mov es, ax
+    mov di, 0x6000
+    mov dword [es:di], 0x32454256 ; "VBE2"
+    mov ax, 0x4F00
+    int 0x10
+    mov ax, cs
+    mov ds, ax
+    cmp ax, 0x004F
+    jne .unavailable
+    mov byte [vbe_available - 0x10000], 1
+    jmp .done
+.unavailable:
+    mov byte [vbe_available - 0x10000], 0
+.done:
+    pop di
+    pop es
+    mov ax, cs
+    mov ds, ax
+    ret
 
 align 8
 gdt_start:
@@ -139,6 +167,10 @@ protected_entry:
     mov ebp, cmd_ticks
     call match_command
     jnc .ticks
+    mov esi, input_buffer
+    mov ebp, cmd_gfx
+    call match_command
+    jnc .gfx
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -174,6 +206,16 @@ protected_entry:
 
 .alloc_failed:
     mov esi, no_frames_text
+    call puts
+    jmp .next
+.gfx:
+    cmp byte [vbe_available], 0
+    je .gfx_unavailable
+    mov esi, gfx_detected_text
+    call puts
+    jmp .next
+.gfx_unavailable:
+    mov esi, gfx_unavailable_text
     call puts
     jmp .next
 .ticks:
@@ -298,6 +340,10 @@ read_key:
     je .c
     cmp al, 0x32
     je .m
+    cmp al, 0x22
+    je .g
+    cmp al, 0x2D
+    je .x
     cmp al, 0x25
     je .k
     cmp al, 0x39
@@ -342,6 +388,10 @@ read_key:
     ret
 .m: mov al, 'm'
     ret
+.g: mov al, 'g'
+    ret
+.x: mov al, 'x'
+    ret
 .k: mov al, 'k'
     ret
 .space:
@@ -355,11 +405,15 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx',10,0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
 ticks_text db '  PIT ticks since boot: 0x',0
+gfx_detected_text db '  VBE controller detected; graphics mode discovery is ready.',10,0
+gfx_unavailable_text db '  VBE controller not detected; keeping text mode.',10,0
+cmd_gfx db 'gfx',0
+vbe_available db 0
 about_text db '  WebViewOS 32-bit protected-mode kernel.',10,0
 version_text db '  WebViewOS kernel prototype 0.3 (32-bit protected mode)',10,0
 cmd_help db 'help',0
