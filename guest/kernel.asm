@@ -38,8 +38,10 @@ detect_vbe:
     mov dword [es:di], 0x32454256 ; "VBE2"
     mov ax, 0x4F00
     int 0x10
+    push ax
     mov ax, cs
     mov ds, ax
+    pop ax
     cmp ax, 0x004F
     jne .unavailable
     mov byte [vbe_available - 0x10000], 1
