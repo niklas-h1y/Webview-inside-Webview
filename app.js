@@ -20,6 +20,7 @@
   let emulator = null;
   let vmReady = false;
   let vmStarted = false;
+  let osBooted = false;
   let imageLoadFailed = false;
   let serialBuffer = "";
   const diagnosticEntries = [];
@@ -253,7 +254,7 @@
     }
     if (!emulator || !vmReady) {
       pendingUrl = normalized;
-      appendSerial("[WebVM] URL queued until the guest desktop has booted: " + normalized + "\n");
+      appendSerial("[WebVM] URL saved; this WebViewOS build does not have a browser engine yet: " + normalized + "\n");
       return;
     }
     // Send URLs over the emulated COM1 UART. Never type into the boot console.
@@ -365,6 +366,12 @@
         setStatus("Guest startup failed", "error");
         progress("Guest browser failed to start", reason, 0);
       }
+      if (text.includes("WEBVIEW_OS_BOOTED")) {
+        osBooted = true;
+        clearTimeout(startupWatchdog);
+        setStatus("WebViewOS booted · browser engine pending", "ready");
+        logDiagnostic("info", "guest", "Custom WebViewOS assembly kernel booted and reported readiness.");
+      }
       if (text.includes("WEBVIEW_READY")) {
         vmReady = true;
         clearTimeout(startupWatchdog);
@@ -381,28 +388,28 @@
     emulator.add_listener("emulator-ready", () => {
       if (imageLoadFailed) {
         setStatus("Guest image unavailable", "error");
-        progress("Linux image could not be loaded", "The emulator is not starting because one or more VM assets failed to download. Open Diagnostics for the failed filename.", 0);
+        progress("WebViewOS image could not be loaded", "The emulator is not starting because one or more VM assets failed to download. Open Diagnostics for the failed filename.", 0);
         return;
       }
       // No CI snapshot is currently published; start the guest immediately.
-      progress("Starting Linux", "Launching the Tiny Core guest…", 92);
-      setStatus("Booting Linux", "loading");
+      progress("Starting WebViewOS", "Launching the custom x86 guest OS…", 92);
+      setStatus("Booting WebViewOS", "loading");
       logDiagnostic("info", "emulator", "Emulator assets loaded; starting virtual CPU.");
       emulator.run().catch((error) => {
-        setStatus("Boot failed", "error");
+        setStatus("WebViewOS boot failed", "error");
         logDiagnostic("error", "emulator", "VM run failed: " + (error.message || String(error)));
-        progress("Linux could not start", error.message || String(error), 0);
+        progress("WebViewOS could not start", error.message || String(error), 0);
       });
     });
     emulator.add_listener("emulator-started", () => {
       vmStarted = true;
-      setStatus("Linux running · browser starting", "loading");
-      progress("Linux is booting", "The virtual desktop is running. The guest browser bridge is still starting in the background.", 96);
+      setStatus("WebViewOS running · browser engine pending", "loading");
+      progress("WebViewOS is running", "The custom assembly kernel is active. The browser engine has not been integrated yet.", 96);
       // The guest display is already live; get the loading card out of the way
       // so mouse, keyboard and desktop interaction are immediately available.
       hideProgress();
       logDiagnostic("info", "emulator", "Guest CPU started; loading overlay hidden and desktop input enabled.");
-      // CPU start is not guest readiness; WEBVIEW_READY from bootlocal is authoritative.
+      // CPU start is not guest readiness; WEBVIEW_OS_BOOTED from the custom kernel confirms boot.
       if (addressHistory.length === 0) {
         const initial = normalizeUrl($("address").value);
         if (initial) {
@@ -410,7 +417,7 @@
           historyIndex = 0;
         }
       }
-      appendSerial("\n[WebVM] Emulator started. Guest image must provide a serial browser bridge.\n");
+      appendSerial("\n[WebViewOS] Emulator started. Waiting for the custom assembly kernel.\n");
     });
     setCanvasDisplay();
   }
@@ -622,10 +629,10 @@
   // Start v86 directly: it reports its own download progress and errors.
   // Avoid a separate chain of HEAD requests that can stall silently on mobile browsers.
   let startupWatchdog = setTimeout(() => {
-    if (vmReady) return;
-    const message = "No guest browser-ready signal after 3 minutes. Check the serial log above for the last guest startup stage.";
-    setStatus("Startup timeout", "error");
-    progress("Virtual PC is taking too long", message, 0);
+    if (vmReady || osBooted) return;
+    const message = "WebViewOS did not report its kernel boot signal within 3 minutes. Check the serial diagnostics for the last boot output.";
+    setStatus("WebViewOS startup timeout", "error");
+    progress("WebViewOS is taking too long", message, 0);
     appendSerial("[WebVM] " + message + "\n");
   }, 180000);
 
