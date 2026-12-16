@@ -258,6 +258,7 @@
       }
     });
     emulator.add_listener("download-error", (error) => {
+      clearTimeout(startupWatchdog);
       setStatus("Download error", "error");
       progress("Download failed", String(error && (error.message || error) || "Check the VM asset paths."), 0);
     });
@@ -439,15 +440,13 @@
     }
   });
 
-  try {
-    initializeVM();
-  } catch (error) {
+  initializeVM().catch((error) => {
     clearTimeout(startupWatchdog);
     console.error(error);
     setStatus("VM unavailable", "error");
     progress("Could not start virtual PC", error.message || String(error), 0);
     appendSerial("[WebVM] Startup error: " + (error.message || String(error)) + "\n");
-  }
+  });
 
   // Expose state operations for debugging and console use.
   window.save_state = save_state;
