@@ -50,7 +50,7 @@ jobs:
           grep -q 'serial-bridge.sh' build/rootfs/opt/bootlocal.sh || printf '\n/opt/serial-bridge.sh &\n' >> build/rootfs/opt/bootlocal.sh
           sudo bash -c 'cd build/rootfs && find . -print0 | cpio --null -o -H newc | gzip -9' > build/custom-core.gz
           CORE="$(cat build/core-path.txt)"
-          cp build/custom-core.gz "$CORE"
+          sudo cp build/custom-core.gz "$CORE"
 
       - name: Repack bootable ISO
         run: |
