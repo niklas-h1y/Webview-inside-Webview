@@ -260,6 +260,11 @@ protected_entry:
     movzx ebx, byte [input_length]
     mov [input_buffer + ebx], al
     inc byte [input_length]
+    cmp byte [vbe_mode_active], 0
+    je .echo_text
+    call gfx_put_char
+    jmp .shell
+.echo_text:
     mov ah, 0x07
     mov [edi], ax
     add edi, 2
@@ -269,6 +274,16 @@ protected_entry:
     cmp byte [input_length], 0
     je .shell
     dec byte [input_length]
+    cmp byte [vbe_mode_active], 0
+    je .backspace_text
+    cmp dword [gfx_cursor_x], 8
+    jb .shell
+    sub dword [gfx_cursor_x], 8
+    mov al, ' '
+    call gfx_put_char
+    sub dword [gfx_cursor_x], 8
+    jmp .shell
+.backspace_text:
     sub edi, 2
     mov word [edi], 0x0720
     jmp .shell
@@ -313,6 +328,10 @@ protected_entry:
     mov ebp, cmd_ls
     call match_command
     jnc .ls
+    mov esi, input_buffer
+    mov ebp, cmd_cat
+    call match_command
+    jnc .cat
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -352,6 +371,10 @@ protected_entry:
     jmp .next
 .ls:
     call fs_list
+    jmp .next
+.cat:
+    mov esi, fs_readme_content
+    call puts
     jmp .next
 .gfx:
     cmp byte [vbe_available], 0
@@ -681,12 +704,14 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
 fs_entries dd fs_readme_name, fs_info_name, 0
+fs_readme_content db '  WebViewOS',10,'  A browser-first x86 operating system.',10,'  This is the read-only in-memory filesystem.',10,0
 cmd_ls db 'ls',0
+cmd_cat db 'cat',0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
