@@ -35,10 +35,10 @@ jobs:
           mkdir -p build/iso build/iso-root build/rootfs iso v86
           wget -q --show-progress https://mirrors.sau.edu.cn/tinycorelinux/17.x/x86/release/TinyCore-17.1.iso -O build/iso/original.iso
           xorriso -osirrox on -indev build/iso/original.iso -extract / build/iso-root
-          CORE="$(find build/iso-root -type f -name 'core.gz' -o -name 'tinycore.gz' | head -n 1)"
+          CORE="$(find build/iso-root -type f \( -name 'core.gz' -o -name 'tinycore.gz' \) -print -quit)"
           test -n "$CORE"
           printf '%s\n' "$CORE" > build/core-path.txt
-          gzip -dc "$CORE" | (cd build/rootfs && cpio -idm --no-absolute-filenames)
+          gzip -dc "$CORE" | (cd build/rootfs && cpio -idm --no-absolute-filenames --exclude='dev/*')
 
       - name: Inject serial bridge and rebuild initramfs
         shell: bash
