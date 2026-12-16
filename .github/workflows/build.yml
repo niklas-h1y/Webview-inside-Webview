@@ -39,7 +39,7 @@ jobs:
           test -n "$CORE"
           printf '%s\n' "$CORE" > build/core-path.txt
           gzip -dc "$CORE" > build/core.cpio
-          (cd build/rootfs && cpio -it --quiet -I ../core.cpio | grep -Ev '^(\\./)?dev(/|$)' | cpio -idm --no-absolute-filenames -I ../core.cpio)
+          (cd build/rootfs && cpio -it --quiet -I ../core.cpio > ../core.list && grep -Ev '^(\\./)?dev(/|$)' ../core.list | xargs -r cpio -idm --no-absolute-filenames -I ../core.cpio)
 
       - name: Inject serial bridge and rebuild initramfs
         shell: bash
