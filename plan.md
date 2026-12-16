@@ -37,8 +37,10 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Added a real-mode VBE controller-information query before entering protected mode; the BIOS information block is stored at physical address `0x6000` for later inspection.
 - Added the `gfx` shell command to report whether the VBE controller probe succeeded, while keeping the current VGA text shell intact.
 - Added real-mode VBE mode-list enumeration and queries for supported direct-color modes with a linear framebuffer; the kernel prefers 32 bpp and accepts 24 bpp as a fallback. It records the selected mode's dimensions, pitch, and physical framebuffer address.
-- The mode is discovered but not activated yet. Next: safely map the framebuffer into the kernel's address space, activate the selected mode at a controlled boot transition, and add pixel/text drawing primitives.
-- This is still graphics capability/mode discovery only; graphics mode is not enabled yet. Do not mark this milestone complete until the guest boots with verified framebuffer output.
+- Added a real-mode VBE mode switch using the selected mode with the linear-framebuffer flag, and copied the BIOS 8x8 font into low memory before leaving real mode.
+- Added a 4 MiB page-table window at virtual `0xE0000000` for the framebuffer, preserving the physical base's page offset. The kernel now records framebuffer pitch, dimensions, and color depth.
+- Added a basic 8x8 bitmap-font graphics console for 24/32-bpp modes, including text output, line wrapping, and clearing. The existing shell routes output to the framebuffer when graphics mode activation succeeds.
+- Build validation succeeds. The remaining requirement is guest-side verification that the emulator boots into the graphics console and accepts visible keyboard input; keep this milestone open until that is confirmed.
 
 ## Browser milestone strategy
 
