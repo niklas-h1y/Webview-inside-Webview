@@ -125,6 +125,14 @@ protected_entry:
     mov ebp, cmd_clear
     call match_command
     jnc .clear
+    mov esi, input_buffer
+    mov ebp, cmd_mem
+    call match_command
+    jnc .mem
+    mov esi, input_buffer
+    mov ebp, cmd_alloc
+    call match_command
+    jnc .alloc
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -150,8 +158,10 @@ protected_entry:
     call allocate_frame
     test eax, eax
     jz .alloc_failed
+    push eax
     mov esi, allocated_text
     call puts
+    pop eax
     call print_hex32
     call newline
     jmp .next
