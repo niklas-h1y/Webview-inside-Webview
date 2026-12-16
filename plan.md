@@ -8,8 +8,8 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **2. Interactive shell (0.2)** — keyboard input, prompt, and basic commands.
 - [x] **3. 32-bit Protected Mode** — enable A20, load a Global Descriptor Table (GDT), set CR0.PE, and transfer execution to a 32-bit kernel entry point. Keep a basic text console and shell working after the transition.
 - [x] **4. Memory management** — establish a safe memory map, physical page/frame allocation, and paging.
-- [ ] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
-- [ ] **6. Graphics output** — add a framebuffer or graphics mode and a basic drawing layer.
+- [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
+- [ ] **6. Graphics output** — add a framebuffer or graphics mode and a basic drawing layer (next milestone; implementation starting).
 - [ ] **7. Storage and filesystems** — provide a small filesystem interface for kernel and browser assets.
 - [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser.
 - [ ] **9. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
@@ -23,14 +23,20 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Verified in the running guest: `mem` reports the E820 map and active 4 MiB identity map; `alloc` returns a 4 KiB frame at `0x02000000`.
 - Shell commands `mem` and `alloc` report memory status and allocate a test frame. The observed first frame was `0x02000000` (32 MiB). This is an initial physical allocator, not yet a full virtual-memory manager: allocated frames above the current 4 MiB identity map are not yet mapped for kernel access. Reclaiming, multiple discontiguous memory regions, and page permissions remain future work.
 
-## Milestone 5 implementation in progress
+## Milestone 5 implementation (verified)
 
 - A 256-entry IDT is initialized with CPU exception gates and IRQ0/IRQ1 gates.
 - CPU exceptions print a fatal diagnostic and halt instead of silently triple-faulting.
 - The 8259 PIC is remapped to vectors 0x20/0x28; only timer and keyboard IRQs are unmasked.
 - PIT channel 0 is configured for approximately 100 Hz.
 - Keyboard input is moving from controller polling to an IRQ-fed 32-byte ring buffer; the shell sleeps with `hlt` while waiting for input.
-- This milestone remains open until the enlarged kernel builds, deploys, and the guest behavior is verified.
+- The enlarged kernel builds and deploys successfully. Guest verification confirms the shell accepts keyboard input through the IRQ-fed queue and `ticks` reports an advancing PIT counter (`0x00002E40` in the supplied run). The interrupt subsystem milestone is complete; exception-fault injection remains a future robustness test.
+
+## Milestone 6 implementation in progress
+
+- Begin moving display output from VGA text mode toward a VESA linear framebuffer.
+- Preserve the existing text shell while introducing framebuffer discovery and a minimal pixel/drawing layer.
+- Do not mark this milestone complete until the guest boots in graphics mode and the display path is verified.
 
 ## Browser milestone strategy
 
