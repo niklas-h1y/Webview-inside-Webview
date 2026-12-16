@@ -9,8 +9,8 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **3. 32-bit Protected Mode** — enable A20, load a Global Descriptor Table (GDT), set CR0.PE, and transfer execution to a 32-bit kernel entry point. Keep a basic text console and shell working after the transition.
 - [x] **4. Memory management** — establish a safe memory map, physical page/frame allocation, and paging.
 - [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
-- [ ] **6. Graphics output** — add a framebuffer or graphics mode and a basic drawing layer (next milestone; implementation starting).
-- [ ] **7. Storage and filesystems** — provide a small filesystem interface for kernel and browser assets.
+- [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
+- [ ] **7. Storage and filesystems** — build a minimal read-only filesystem path for guest files and browser assets (implementation starting).
 - [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser.
 - [ ] **9. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
 - [ ] **10. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
@@ -32,7 +32,7 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Keyboard input is moving from controller polling to an IRQ-fed 32-byte ring buffer; the shell sleeps with `hlt` while waiting for input.
 - The enlarged kernel builds and deploys successfully. Guest verification confirms the shell accepts keyboard input through the IRQ-fed queue and `ticks` reports an advancing PIT counter (`0x00002E40` in the supplied run). The interrupt subsystem milestone is complete; exception-fault injection remains a future robustness test.
 
-## Milestone 6 implementation in progress
+## Milestone 6 implementation (verified)
 
 - Added a real-mode VBE controller-information query before entering protected mode; the BIOS information block is stored at physical address `0x6000` for later inspection.
 - Added the `gfx` shell command to report whether the VBE controller probe succeeded, while keeping the current VGA text shell intact.
@@ -40,7 +40,11 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Added a real-mode VBE mode switch using the selected mode with the linear-framebuffer flag, and copied the BIOS 8x8 font into low memory before leaving real mode.
 - Added a 4 MiB page-table window at virtual `0xE0000000` for the framebuffer, preserving the physical base's page offset. The kernel now records framebuffer pitch, dimensions, and color depth.
 - Added a basic 8x8 bitmap-font graphics console for 24/32-bpp modes, including text output, line wrapping, and clearing. The existing shell routes output to the framebuffer when graphics mode activation succeeds.
-- Build validation succeeds. The remaining requirement is guest-side verification that the emulator boots into the graphics console and accepts visible keyboard input; keep this milestone open until that is confirmed.
+- Build and deployment succeeded, and guest-side verification confirms clean line breaks, readable bitmap-font output, and a working shell prompt in the framebuffer. The supplied fourteenth screenshot confirms the graphics console is stable enough to close this milestone. Automatic wrapping currently returns to column zero; cursor rendering and scrolling are follow-up polish.
+
+## Milestone 7 implementation starting
+
+- Begin with a small read-only in-memory filesystem abstraction and shell commands to list and read files. Keep the design compatible with adding a disk-backed filesystem and browser asset loading later.
 
 ## Browser milestone strategy
 
