@@ -107,6 +107,22 @@ find_vbe_mode:
 .supported_bpp:
     cmp dword [es:di+40], 0
     je .next_mode
+    ; The current framebuffer window maps 4 MiB. Reject modes that exceed
+    ; it, and reject pitches too small for the reported width and depth.
+    movzx eax, word [es:di+18]
+    movzx edx, byte [es:di+25]
+    shr edx, 3
+    imul eax, edx
+    movzx edx, word [es:di+16]
+    cmp edx, eax
+    jb .next_mode
+    mov eax, edx
+    movzx edx, word [es:di+20]
+    mul edx
+    test edx, edx
+    jnz .next_mode
+    cmp eax, 0x00400000
+    ja .next_mode
     mov ax, [vbe_candidate - 0x10000]
     mov [vbe_selected_mode - 0x10000], ax
     mov ax, [es:di+16]
@@ -196,6 +212,12 @@ protected_entry:
     ; accessible after paging is enabled.
     call memory_init
     call paging_init
+    ; The VBE mode switch does not guarantee cleared video memory. Clear the
+    ; entire validated framebuffer before the first graphics-console output.
+    cmp byte [vbe_mode_active], 0
+    je .text_display_ready
+    call gfx_clear
+.text_display_ready:
     call interrupts_init
 
     ; Clear the complete 80x25 VGA text buffer before drawing the kernel
@@ -429,6 +451,7 @@ gfx_put_char:
 .column:
     mov eax, [gfx_framebuffer]
     mov edx, ebp
+    add edx, [gfx_cursor_y]
     imul edx, [gfx_pitch]
     mov esi, [gfx_cursor_x]
     add esi, ecx
