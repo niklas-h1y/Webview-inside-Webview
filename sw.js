@@ -1,4 +1,4 @@
-const CACHE_NAME = "webviewos-pwa-v1";
+const CACHE_NAME = "webviewos-pwa-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -39,7 +39,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
     await Promise.all(
-      keys.filter((key) => key.startsWith("webvm-pwa-") && key !== CACHE_NAME)
+      keys.filter((key) => (key.startsWith("webvm-pwa-") || key.startsWith("webviewos-pwa-")) && key !== CACHE_NAME)
         .map((key) => caches.delete(key))
     );
     await self.clients.claim();
