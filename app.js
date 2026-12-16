@@ -267,7 +267,7 @@
     emulator.add_listener("serial0-output", (output) => {
       const text = String(output);
       appendSerial(text);
-      const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER):?([^\\r\\n]*)/);
+      const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER):?([^\r\n]*)/);
       if (stage) {
         const labels = {
           BOOT: ["Guest serial bridge started", "Waiting for the Linux desktop…", 94],
@@ -280,7 +280,7 @@
           progress(detail[0], detail[1], detail[2]);
         }
       }
-      const errorMatch = text.match(/WEBVIEW_ERROR:?([^\\r\\n]*)/);
+      const errorMatch = text.match(/WEBVIEW_ERROR:?([^\r\n]*)/);
       if (errorMatch) {
         vmReady = false;
         clearTimeout(startupWatchdog);

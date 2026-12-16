@@ -7,9 +7,9 @@ emit() {
   printf '%s\n' "$1" >"$SERIAL"
 }
 
-emit "WEBVIEW_BOOT"
 while [ ! -c "$SERIAL" ]; do sleep 1; done
 stty -F "$SERIAL" 115200 raw -echo -ixon -ixoff 2>/dev/null || true
+emit "WEBVIEW_BOOT"
 
 # bootlocal.sh may run before X starts. Report the wait instead of failing silently.
 export DISPLAY=:0
