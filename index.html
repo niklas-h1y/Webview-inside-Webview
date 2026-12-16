@@ -26,7 +26,7 @@
     <div class="toolbar-actions">
       <button id="save_state" class="action-button" type="button">Save state</button>
       <button id="restore_state" class="action-button" type="button">Restore</button>
-      <button id="serial_toggle" class="action-button" type="button" aria-expanded="false">Terminal</button>
+      <button id="serial_toggle" class="action-button" type="button" aria-expanded="false">Diagnostics</button>
       <button id="keyboard_toggle" class="action-button" type="button" aria-expanded="false">Keyboard</button>
       <button id="fullscreen" class="icon-button" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
     </div>
@@ -69,13 +69,29 @@
     <p class="virtual-keyboard-hint">Tap Enter to submit or confirm inside the Linux desktop.</p>
   </section>
 
-  <section id="serial_drawer" class="serial-drawer" aria-label="Serial terminal" aria-hidden="true">
+  <section id="serial_drawer" class="serial-drawer diagnostics-drawer" aria-label="Diagnostics and serial console" aria-hidden="true">
     <div class="drawer-heading">
-      <strong>Serial console</strong>
+      <strong>Diagnostics &amp; serial console</strong>
       <div class="drawer-actions">
+        <span id="diagnostic_counts" class="diagnostic-counts">0 events</span>
+        <button id="copy_diagnostics" type="button">Copy filtered</button>
+        <button id="pause_diagnostics" type="button" aria-pressed="false">Pause</button>
         <button id="clear_serial" type="button">Clear</button>
         <button id="serial_close" type="button">Close</button>
       </div>
+    </div>
+    <div class="diagnostic-filters">
+      <label>Severity
+        <select id="diagnostic_level">
+          <option value="all">All levels</option><option value="info">Info</option><option value="warning">Warnings</option><option value="error">Errors</option><option value="debug">Debug</option>
+        </select>
+      </label>
+      <label>Category
+        <select id="diagnostic_category">
+          <option value="all">All categories</option><option value="system">System</option><option value="boot">Linux boot</option><option value="serial">Serial</option><option value="emulator">Emulator</option><option value="browser">Browser</option><option value="network">Network</option><option value="storage">Storage</option>
+        </select>
+      </label>
+      <input id="diagnostic_search" type="search" placeholder="Search diagnostics…" aria-label="Search diagnostics">
     </div>
     <pre id="serial_output" aria-live="polite"></pre>
     <form id="serial_form">
