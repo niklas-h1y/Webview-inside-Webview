@@ -313,6 +313,8 @@ read_key:
     ret
 .c: mov al, 'c'
     ret
+.m: mov al, 'm'
+    ret
 .space:
     mov al, ' '
     ret
