@@ -50,9 +50,9 @@
   }
 
   function inferSeverity(message) {
-    if (/\\b(error|failed|failure|fatal|exception|denied|unable|timeout|timed out)\\b/i.test(message)) return "error";
-    if (/\\b(warn|warning|retry|deprecated|slow|not found|missing)\\b/i.test(message)) return "warning";
-    if (/\\b(debug|trace)\\b/i.test(message)) return "debug";
+    if (/\b(error|failed|failure|fatal|exception|denied|unable|timeout|timed out)\b/i.test(message)) return "error";
+    if (/\b(warn|warning|retry|deprecated|slow|not found|missing)\b/i.test(message)) return "warning";
+    if (/\b(debug|trace)\b/i.test(message)) return "debug";
     return "info";
   }
 
@@ -67,7 +67,7 @@
     );
     $("serial_output").textContent = filtered.map((entry) =>
       "[" + entry.time + "] [" + entry.level.toUpperCase() + "] [" + entry.category.toUpperCase() + "] " + entry.message
-    ).join("\\n");
+    ).join("\n");
     $("serial_output").scrollTop = $("serial_output").scrollHeight;
     const counts = ["info","warning","error","debug"].map((name) =>
       name + " " + diagnosticEntries.filter((entry) => entry.level === name).length
@@ -77,7 +77,7 @@
 
   function logDiagnostic(level, category, message) {
     if (message === undefined || message === null || message === "") return;
-    const text = String(message).replace(/\\r/g, "").trim();
+    const text = String(message).replace(/\r/g, "").trim();
     if (!text) return;
     const inferred = level || inferSeverity(text);
     diagnosticEntries.push({
@@ -94,7 +94,7 @@
     if (!text) return;
     serialBuffer += text;
     if (serialBuffer.length > 120000) serialBuffer = serialBuffer.slice(-90000);
-    const lines = String(text).split(/\\r?\\n/).filter((line) => line.trim());
+    const lines = String(text).split(/\r?\n/).filter((line) => line.trim());
     for (const line of lines) {
       let category = "serial";
       if (/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER|READY|ERROR)/.test(line)) category = "boot";
@@ -463,7 +463,7 @@
     );
     const content = filtered.map((entry) =>
       "[" + entry.time + "] [" + entry.level.toUpperCase() + "] [" + entry.category.toUpperCase() + "] " + entry.message
-    ).join("\\n");
+    ).join("\n");
     try {
       if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(content);
       else {
