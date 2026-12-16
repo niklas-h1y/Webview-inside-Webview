@@ -23,6 +23,15 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Verified in the running guest: `mem` reports the E820 map and active 4 MiB identity map; `alloc` returns a 4 KiB frame at `0x02000000`.
 - Shell commands `mem` and `alloc` report memory status and allocate a test frame. The observed first frame was `0x02000000` (32 MiB). This is an initial physical allocator, not yet a full virtual-memory manager: allocated frames above the current 4 MiB identity map are not yet mapped for kernel access. Reclaiming, multiple discontiguous memory regions, and page permissions remain future work.
 
+## Milestone 5 implementation in progress
+
+- A 256-entry IDT is initialized with CPU exception gates and IRQ0/IRQ1 gates.
+- CPU exceptions print a fatal diagnostic and halt instead of silently triple-faulting.
+- The 8259 PIC is remapped to vectors 0x20/0x28; only timer and keyboard IRQs are unmasked.
+- PIT channel 0 is configured for approximately 100 Hz.
+- Keyboard input is moving from controller polling to an IRQ-fed 32-byte ring buffer; the shell sleeps with `hlt` while waiting for input.
+- This milestone remains open until the enlarged kernel builds, deploys, and the guest behavior is verified.
+
 ## Browser milestone strategy
 
 The first visible browser milestone is a small HTML page rendered by an integrated engine, not a complete modern browser written from scratch. A production browser engine is far too large to recreate realistically in assembly. The OS can remain assembly-first while a suitable engine and supporting runtime are integrated as separate components.
