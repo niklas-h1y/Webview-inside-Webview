@@ -562,6 +562,24 @@
     });
   }
 
+  // Surface browser-console warnings and errors in the same filterable diagnostics stream.
+  ["warn", "error"].forEach((method) => {
+    const original = console[method].bind(console);
+    console[method] = (...args) => {
+      try {
+        logDiagnostic(method === "error" ? "error" : "warning", "browser",
+          args.map((item) => item instanceof Error ? (item.stack || item.message) : String(item)).join(" "));
+      } catch (_) {}
+      original(...args);
+    };
+  });
+
+  window.addEventListener("online", () => logDiagnostic("info", "network", "Browser network connection restored."));
+  window.addEventListener("offline", () => logDiagnostic("warning", "network", "Browser reports offline mode."));
+  document.addEventListener("visibilitychange", () =>
+    logDiagnostic("debug", "system", "Document visibility changed: " + document.visibilityState)
+  );
+
   logDiagnostic("info", "system", "Diagnostics initialized.");
 
   // Start v86 directly: it reports its own download progress and errors.
