@@ -43,16 +43,40 @@ jobs:
           sudo cpio -idm --no-absolute-filenames -D "$GITHUB_WORKSPACE/build/rootfs" -I "$GITHUB_WORKSPACE/build/core.cpio"
           sudo chown 0:0 build/rootfs
 
-      - name: Keep the original Tiny Core initramfs untouched
-        run: |
-          # The guest boots reliably from the vendor ISO. Do not unpack or
-          # rebuild core.gz until the serial bridge can be injected safely.
-          test -s build/iso/original.iso
-
-      - name: Preserve original bootable Tiny Core ISO and split for Pages
+      - name: Skip optional Tiny Core extensions for faster boot
+        shell: bash
         run: |
           set -euo pipefail
-          cp build/iso/original.iso iso/linux.iso
+          # Keep the vendor kernel and initramfs byte-for-byte unchanged.
+          # Tiny Core's "base" boot code skips extension scanning/loading,
+          # which can stall for a long time when running from emulated CD-ROM.
+          CFG="$(find build/iso-root -type f \( -iname 'isolinux.cfg' -o -iname 'syslinux.cfg' \) -print -quit)"
+          test -n "$CFG"
+          cp "$CFG" build/boot-config.original
+          python3 - "$CFG" <<'PY'
+          import pathlib, re, sys
+          p = pathlib.Path(sys.argv[1])
+          s = p.read_text(errors="replace")
+          lines = []
+          changed = False
+          for line in s.splitlines():
+              if re.match(r"^\s*APPEND\b", line, re.I) and not re.search(r"(^|\s)base(\s|$)", line):
+                  line += " base"
+                  changed = True
+              lines.append(line)
+          if not changed:
+              raise SystemExit("No APPEND boot line found to add base boot code")
+          p.write_text("\\n".join(lines) + "\\n")
+          PY
+
+      - name: Repack bootable ISO with original kernel and initramfs
+        run: |
+          set -euo pipefail
+          xorriso -as mkisofs -R -J -V WEBVIEW \
+            -b boot/isolinux/isolinux.bin \
+            -c boot/isolinux/boot.cat \
+            -no-emul-boot -boot-load-size 4 -boot-info-table \
+            -o iso/linux.iso build/iso-root
           test -s iso/linux.iso
           # GitHub Pages static hosting uses fixed-size v86 part files.
           python3 - <<'PY'
