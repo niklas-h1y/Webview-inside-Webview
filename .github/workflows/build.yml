@@ -47,10 +47,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          install -D -m 755 guest/serial-bridge.sh build/rootfs/opt/serial-bridge.sh
-          touch build/rootfs/opt/bootlocal.sh
-          chmod 755 build/rootfs/opt/bootlocal.sh
-          grep -q 'serial-bridge.sh' build/rootfs/opt/bootlocal.sh || printf '\n/opt/serial-bridge.sh &\n' >> build/rootfs/opt/bootlocal.sh
+          # The extracted filesystem is root-owned to preserve Tiny Core's
+          # ownership metadata. Perform all modifications as root as well.
+          sudo install -D -m 755 guest/serial-bridge.sh build/rootfs/opt/serial-bridge.sh
+          sudo touch build/rootfs/opt/bootlocal.sh
+          sudo chmod 755 build/rootfs/opt/bootlocal.sh
+          grep -q 'serial-bridge.sh' build/rootfs/opt/bootlocal.sh || printf '\n/opt/serial-bridge.sh &\n' | sudo tee -a build/rootfs/opt/bootlocal.sh >/dev/null
           sudo bash -c 'cd build/rootfs && find . -print0 | cpio --null -o -H newc | gzip -9' > build/custom-core.gz
           CORE="$(cat build/core-path.txt)"
           sudo cp build/custom-core.gz "$CORE"
