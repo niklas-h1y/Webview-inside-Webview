@@ -34,9 +34,10 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 
 ## Milestone 6 implementation in progress
 
-- Begin moving display output from VGA text mode toward a VESA linear framebuffer.
-- Preserve the existing text shell while introducing framebuffer discovery and a minimal pixel/drawing layer.
-- Do not mark this milestone complete until the guest boots in graphics mode and the display path is verified.
+- Added a real-mode VBE controller-information query before entering protected mode; the BIOS information block is stored at physical address `0x6000` for later inspection.
+- Added the `gfx` shell command to report whether the VBE controller probe succeeded, while keeping the current VGA text shell intact.
+- Next: enumerate supported VBE modes, select a linear-framebuffer mode, map its physical memory, and add pixel/text drawing primitives.
+- This is capability detection only; graphics mode is not enabled yet. Do not mark this milestone complete until the guest boots with verified framebuffer output.
 
 ## Browser milestone strategy
 
