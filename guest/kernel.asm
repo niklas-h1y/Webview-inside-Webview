@@ -393,15 +393,17 @@ puts:
     lodsb
     test al, al
     jz .done
+    ; Handle control characters before choosing the output backend.
+    ; Newline must move the cursor, never be sent to the bitmap font table.
+    cmp al, 10
+    je .linefeed
+    cmp al, 13
+    je puts
     cmp byte [vbe_mode_active], 0
     je .text_console
     call gfx_put_char
     jmp puts
 .text_console:
-    cmp al, 10
-    je .linefeed
-    cmp al, 13
-    je puts
     mov ah, 0x07
     mov [edi], ax
     add edi, 2
