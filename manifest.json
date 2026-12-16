@@ -1,20 +1,14 @@
 {
   "id": "./",
-  "name": "Webview inside Webview",
-  "short_name": "Webview VM",
-  "description": "A fullscreen browser-style interface powered by a v86 virtual machine.",
+  "name": "WebVM Internal Browser",
+  "short_name": "WebVM",
+  "description": "An x86 virtual PC with a guest Linux browser, running in your web browser.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "landscape",
-  "background_color": "#090d16",
-  "theme_color": "#090d16",
-  "icons": [
-    {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
+  "orientation": "any",
+  "background_color": "#090c12",
+  "theme_color": "#10141c",
+  "categories": ["utilities", "developer", "education"],
+  "icons": []
 }

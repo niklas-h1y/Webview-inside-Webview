@@ -1,1 +1,356 @@
-(()=>{"use strict";const $=id=>document.getElementById(id);let vm=null,bootBlob=null,bootName="",outputBlob=null,outputName="";const serial=$("serial");function status(s,live=false){$("vm-status").textContent=s;$("display-status").textContent=s;$("vm-state").textContent=live?"VM RUNNING":"VM "+s.toUpperCase();$("vm-state").classList.toggle("live",live)}function controls(on){["pause","resume","reset","stop"].forEach(id=>$(id).disabled=!on)}function log(s){serial.textContent+=String(s);serial.scrollTop=serial.scrollHeight}function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}function setBoot(blob,name){bootBlob=blob;bootName=name;$("image-label").textContent=name;$("boot-info").textContent="Selected: "+name}async function start(){if(vm)return;if(typeof V86Starter!=="function"){status("Missing v86 runtime");log("\nv86 runtime missing. Add v86/build/libv86.js and v86.wasm.\n");return}if(!bootBlob){const url=new URLSearchParams(location.search).get("disk")||"./images/disk.img";try{const r=await fetch(url);if(!r.ok)throw Error("HTTP "+r.status);setBoot(await r.blob(),url.split("/").pop())}catch(e){status("No boot image");log("\nCould not load "+url+": "+e.message+"\n");return}}$("start-vm").disabled=$("screen-start").disabled=true;status("Starting…");try{const bytes=await bootBlob.arrayBuffer(),isIso=/\.iso$/i.test(bootName);const config={wasm_path:"./v86/build/v86.wasm",memory_size:256*1024*1024,vga_memory_size:8*1024*1024,screen_container:$("screen"),bios:{url:"./v86/bios/seabios.bin"},vga_bios:{url:"./v86/bios/vgabios.bin"},autostart:true};if(isIso)config.cdrom={buffer:bytes};else config.fda={buffer:bytes};vm=new V86Starter(config);vm.add_listener("emulator-ready",()=>{const e=$("empty-screen");if(e)e.remove();controls(true);status("Running",true)});vm.add_listener("serial0-output-byte",b=>log(String.fromCharCode(b)));vm.add_listener("emulator-stopped",()=>status("Stopped"));}catch(e){vm=null;status("Start failed");log("\nVM error: "+e.message+"\n")}finally{$("start-vm").disabled=$("screen-start").disabled=false}}$("start-vm").onclick=start;$("screen-start").onclick=start;$("choose-image").onclick=()=>{const i=document.createElement("input");i.type="file";i.accept=".img,.iso,.bin,application/octet-stream";i.onchange=async()=>{if(i.files[0])setBoot(i.files[0],i.files[0].name)};i.click()};$("default-image").onclick=()=>{bootBlob=null;bootName="";$("image-label").textContent="Default ./images/disk.img";$("boot-info").textContent="Default: ./images/disk.img"};$("pause").onclick=()=>{if(vm){vm.stop();status("Paused")}};$("resume").onclick=()=>{if(vm){vm.run();status("Running",true)}};$("reset").onclick=()=>{if(vm)vm.restart()};$("stop").onclick=()=>{if(vm){vm.stop();vm.destroy();vm=null;controls(false);status("Stopped");$("screen").innerHTML='<div id="empty-screen"><div class="big-logo">V86</div><h2>Guest display</h2><p>VM stopped. Start again to boot the selected image.</p><button id="screen-start" class="button primary">Start virtual machine</button></div>';$("screen-start").onclick=start}};$("serial-form").onsubmit=e=>{e.preventDefault();const v=$("serial-input").value;if(vm&&v){for(const c of v+"\n")vm.serial0_send(c);$("serial-input").value=""}};$("clear-serial").onclick=()=>serial.textContent="";$("fullscreen").onclick=async()=>{try{if(!document.fullscreenElement)await $("screen").requestFullscreen();else await document.exitFullscreen()}catch(e){log("\nFullscreen: "+e.message)}};document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>{document.querySelectorAll(".nav,.tab").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("tab-"+b.dataset.tab).classList.add("active")});const sample=$("source").value;$("sample").onclick=()=>$("source").value=sample;$("download-asm").onclick=()=>download(new Blob([$ ("source").value],{type:"text/plain"}),"boot.asm");function compile(){try{const fmt=$("format").value;const result=window.MiniX86.assemble($("source").value,fmt);outputBlob=result.blob;outputName=($("filename").value.trim()||"webview-os").replace(/[^a-z0-9_-]/gi,"_")+"."+fmt;$("compile-status").textContent="Success: "+result.bytes+" bytes of machine code. "+result.note;$("compile-status").className="compile-status success";$("output-meta").textContent=(outputBlob.size/1024).toFixed(1)+" KiB";$("download-output").disabled=$("boot-output").disabled=false}catch(e){outputBlob=null;$("compile-status").textContent="Assembly error: "+e.message;$("compile-status").className="compile-status error";$("download-output").disabled=$("boot-output").disabled=true}}$("compile").onclick=compile;$("download-output").onclick=()=>outputBlob&&download(outputBlob,outputName);$("boot-output").onclick=()=>{if(outputBlob){setBoot(outputBlob,outputName);document.querySelector('[data-tab="machine"]').click();start()}};$("build-image").onclick=()=>{document.querySelector('[data-tab="assembler"]').click();compile()};controls(false);if("serviceWorker"in navigator&&location.protocol!=="file:")addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));})();
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const DB_NAME = "webvm-state-db";
+  const DB_VERSION = 1;
+  const STATE_KEY = "latest";
+  const VM_CONFIG = {
+    wasm_path: "./v86/v86.wasm",
+    memory_size: 512 * 1024 * 1024,
+    vga_memory_size: 8 * 1024 * 1024,
+    bios: { url: "./v86/seabios.bin" },
+    vga_bios: { url: "./v86/vgabios.bin" },
+    cdrom: { url: "./iso/linux.iso" },
+    network_relay_url: "wss://relay.widgetry.org/",
+    screen_container: $("screen_container"),
+    autostart: true
+  };
+
+  let emulator = null;
+  let vmReady = false;
+  let serialBuffer = "";
+  let serialDrawerOpen = false;
+  const addressHistory = [];
+  let historyIndex = -1;
+
+  function setStatus(label, kind = "loading") {
+    const status = $("status");
+    status.textContent = label;
+    status.className = "status status-" + kind;
+  }
+
+  function progress(label, detail, percent) {
+    $("progress_title").textContent = label;
+    $("progress_text").textContent = detail;
+    $("progress_bar").style.width = Math.max(0, Math.min(100, percent)) + "%";
+  }
+
+  function hideProgress() {
+    $("progress_overlay").classList.add("hidden");
+  }
+
+  function showProgress() {
+    $("progress_overlay").classList.remove("hidden");
+  }
+
+  function appendSerial(text) {
+    if (!text) return;
+    serialBuffer += text;
+    if (serialBuffer.length > 120000) serialBuffer = serialBuffer.slice(-90000);
+    const output = $("serial_output");
+    output.textContent = serialBuffer;
+    output.scrollTop = output.scrollHeight;
+  }
+
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains("states")) db.createObjectStore("states");
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open IndexedDB"));
+    });
+  }
+
+  async function databasePut(key, value) {
+    const db = await openDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("states", "readwrite");
+        tx.objectStore("states").put(value, key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error("Save transaction aborted"));
+      });
+    } finally { db.close(); }
+  }
+
+  async function databaseGet(key) {
+    const db = await openDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction("states", "readonly");
+        const request = tx.objectStore("states").get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  }
+
+  // Supports callback-based and Promise-based v86 state APIs.
+  function callStateMethod(method, state) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (error) reject(error instanceof Error ? error : new Error(String(error)));
+        else resolve(value);
+      };
+      const timer = setTimeout(() => done(new Error("VM state operation timed out")), 60000);
+      try {
+        const callback = (error, value) => done(error, value);
+        const result = state === undefined ? method.call(emulator, callback) : method.call(emulator, state, callback);
+        if (result && typeof result.then === "function") {
+          result.then((value) => done(null, value), done);
+        } else if (result !== undefined && method.length === 0) {
+          done(null, result);
+        }
+      } catch (error) { done(error); }
+    });
+  }
+
+  async function save_state() {
+    if (!emulator || !vmReady) throw new Error("The virtual machine is not ready yet.");
+    const button = $("save_state");
+    button.disabled = true;
+    setStatus("Saving", "loading");
+    try {
+      const state = await callStateMethod(emulator.save_state);
+      await databasePut(STATE_KEY, { savedAt: Date.now(), state });
+      setStatus("Saved", "ready");
+      appendSerial("\n[WebVM] Machine state saved locally.\n");
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function restore_state() {
+    if (!emulator) throw new Error("The virtual machine has not initialized.");
+    const saved = await databaseGet(STATE_KEY);
+    if (!saved || !saved.state) throw new Error("No saved VM state was found on this device.");
+    $("restore_state").disabled = true;
+    setStatus("Restoring", "loading");
+    showProgress();
+    progress("Restoring virtual PC", "Loading saved memory and device state…", 70);
+    try {
+      await callStateMethod(emulator.restore_state, saved.state);
+      vmReady = true;
+      setStatus("Restored", "ready");
+      appendSerial("\n[WebVM] Saved machine state restored.\n");
+      hideProgress();
+    } finally {
+      $("restore_state").disabled = false;
+    }
+  }
+
+  function sendScancodes(codes) {
+    if (!emulator || !vmReady) return;
+    emulator.keyboard_send_scancodes(codes);
+  }
+
+  // v86 accepts scan-code make/break bytes. Send each key with its release.
+  function pressKey(codes) {
+    const sequence = [];
+    for (const code of codes) sequence.push(code);
+    for (const code of [...codes].reverse()) sequence.push(code < 0x80 ? code | 0x80 : code);
+    sendScancodes(sequence);
+  }
+
+  function keyAltArrow(direction) {
+    // Set-1: left Alt, extended Left/Right, then release.
+    const arrow = direction === "left" ? [0xe0, 0x4b] : [0xe0, 0x4d];
+    sendScancodes([0x38, ...arrow, 0xe0, arrow[1] | 0x80, 0xb8]);
+  }
+
+  function normalizeUrl(value) {
+    let url = value.trim();
+    if (!url) return null;
+    if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(url)) {
+      url = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[\da-f:]+\])(:\d+)?([/?#]|$)/i.test(url)
+        ? "http://" + url
+        : "https://" + url;
+    }
+    try {
+      const parsed = new URL(url);
+      if (!["http:", "https:"].includes(parsed.protocol)) return null;
+      return parsed.href;
+    } catch { return null; }
+  }
+
+  function shellQuote(value) {
+    return "'" + value.replace(/'/g, "'\\''") + "'";
+  }
+
+  function navigate(url, addHistory = true) {
+    const normalized = normalizeUrl(url);
+    if (!normalized) {
+      appendSerial("\n[WebVM] Enter a valid http:// or https:// URL.\n");
+      return;
+    }
+    $("address").value = normalized;
+    if (addHistory) {
+      addressHistory.splice(historyIndex + 1);
+      addressHistory.push(normalized);
+      historyIndex = addressHistory.length - 1;
+    }
+    if (!emulator || !vmReady) {
+      appendSerial("[WebVM] URL queued until the guest OS is ready: " + normalized + "\n");
+      return;
+    }
+    // Requires a guest Linux image with a serial login shell and NetSurf installed.
+    const command = "DISPLAY=:0 netsurf " + shellQuote(normalized) + " >/tmp/netsurf.log 2>&1 &\n";
+    emulator.serial0_send(command);
+    appendSerial("\n[WebVM] Sent URL to guest browser: " + normalized + "\n");
+  }
+
+  function sendTerminalCommand(command) {
+    if (!emulator || !vmReady || !command.trim()) return;
+    emulator.serial0_send(command + "\n");
+    appendSerial("guest$ " + command + "\n");
+  }
+
+  function toggleSerial(open = !serialDrawerOpen) {
+    serialDrawerOpen = open;
+    $("serial_drawer").classList.toggle("open", open);
+    $("serial_drawer").setAttribute("aria-hidden", String(!open));
+    $("serial_toggle").setAttribute("aria-expanded", String(open));
+    if (open) $("serial_input").focus();
+  }
+
+  function setCanvasDisplay() {
+    const canvas = $("screen_canvas");
+    canvas.style.maxWidth = "100%";
+    canvas.style.maxHeight = "100%";
+  }
+
+  async function initializeVM() {
+    if (typeof window.V86 !== "function") {
+      throw new Error("v86 library missing. Add ./v86/libv86.js and ./v86/v86.wasm.");
+    }
+    progress("Preparing virtual PC", "Downloading BIOS, emulator and guest image…", 8);
+    setStatus("Loading", "loading");
+
+    const config = {
+      ...VM_CONFIG,
+      screen_container: $("screen_container"),
+      memory_size: 512 * 1024 * 1024,
+      autostart: true
+    };
+    // Explicit canvas/text children are used by v86 as its screen output targets.
+    config.screen_container = $("screen_container");
+    emulator = new V86(config);
+
+    emulator.add_listener("download-progress", (event) => {
+      if (event && Number.isFinite(event.loaded) && Number.isFinite(event.total) && event.total > 0) {
+        const pct = Math.round(event.loaded / event.total * 100);
+        progress("Downloading virtual machine", Math.max(0, pct) + "% downloaded", pct);
+      }
+    });
+    emulator.add_listener("download-error", (error) => {
+      setStatus("Download error", "error");
+      progress("Download failed", String(error && (error.message || error) || "Check the VM asset paths."), 0);
+    });
+    emulator.add_listener("serial0-output", (text) => appendSerial(String(text)));
+    emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
+    emulator.add_listener("emulator-ready", () => {
+      progress("Virtual PC ready", "Waiting for Linux to finish booting…", 92);
+      setStatus("Booting", "loading");
+    });
+    emulator.add_listener("emulator-started", () => {
+      vmReady = true;
+      setStatus("Running", "ready");
+      progress("Virtual PC running", "Guest started. Open the terminal to inspect boot output.", 100);
+      setTimeout(hideProgress, 700);
+      if (addressHistory.length === 0) {
+        const initial = normalizeUrl($("address").value);
+        if (initial) {
+          addressHistory.push(initial);
+          historyIndex = 0;
+        }
+      }
+      appendSerial("\n[WebVM] Emulator started. Guest image must provide a serial shell and NetSurf.\n");
+    });
+    setCanvasDisplay();
+  }
+
+  $("address_form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    navigate($("address").value);
+  });
+  $("back").addEventListener("click", () => {
+    if (historyIndex > 0) {
+      historyIndex--;
+      navigate(addressHistory[historyIndex], false);
+    } else keyAltArrow("left");
+  });
+  $("forward").addEventListener("click", () => {
+    if (historyIndex < addressHistory.length - 1) {
+      historyIndex++;
+      navigate(addressHistory[historyIndex], false);
+    } else keyAltArrow("right");
+  });
+  $("reload").addEventListener("click", () => pressKey([0x3f])); // F5
+  $("save_state").addEventListener("click", () => save_state().catch((e) => {
+    setStatus("Save failed", "error"); appendSerial("\n[WebVM] Save error: " + e.message + "\n");
+  }));
+  $("restore_state").addEventListener("click", () => restore_state().catch((e) => {
+    setStatus("Restore failed", "error"); appendSerial("\n[WebVM] Restore error: " + e.message + "\n");
+  }));
+  $("serial_toggle").addEventListener("click", () => toggleSerial());
+  $("serial_close").addEventListener("click", () => toggleSerial(false));
+  $("clear_serial").addEventListener("click", () => { serialBuffer = ""; $("serial_output").textContent = ""; });
+  $("serial_form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $("serial_input");
+    sendTerminalCommand(input.value);
+    input.value = "";
+  });
+  $("fullscreen").addEventListener("click", async () => {
+    try {
+      if (!document.fullscreenElement) await $("screen_container").requestFullscreen();
+      else await document.exitFullscreen();
+    } catch (error) { appendSerial("[WebVM] Fullscreen unavailable: " + error.message + "\n"); }
+  });
+
+  $("screen_container").addEventListener("click", () => {
+    if (document.pointerLockElement !== $("screen_container") && $("screen_container").requestPointerLock) {
+      $("screen_container").requestPointerLock();
+    }
+  });
+  $("toolbar").addEventListener("click", () => {
+    if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && document.pointerLockElement && document.exitPointerLock) {
+      document.exitPointerLock();
+    }
+  });
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement !== $("screen_container")) return;
+    // v86's own mouse handler consumes pointer events on the screen container.
+  });
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((error) => {
+        console.warn("Service worker registration failed:", error);
+      });
+    });
+  }
+
+  initializeVM().catch((error) => {
+    console.error(error);
+    setStatus("VM unavailable", "error");
+    progress("Could not start virtual PC", error.message, 0);
+    appendSerial("[WebVM] Startup error: " + error.message + "\n");
+  });
+
+  // Expose state operations for debugging and console use.
+  window.save_state = save_state;
+  window.restore_state = restore_state;
+})();

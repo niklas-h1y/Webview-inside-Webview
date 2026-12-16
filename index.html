@@ -1,35 +1,62 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090d16"><meta name="description" content="A v86 x86 virtual machine and browser-like WebView lab with an in-browser boot image assembler."><link rel="manifest" href="./manifest.json"><link rel="icon" href="./icon.svg" type="image/svg+xml"><link rel="stylesheet" href="./styles.css"><title>Webview VM Lab</title></head>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10141c">
+  <meta name="description" content="An x86 virtual PC and internal browser running in a Progressive Web App.">
+  <title>WebVM — Internal Browser</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+  <script defer src="./v86/libv86.js"></script>
+  <script defer src="./app.js"></script>
+</head>
 <body>
-<header class="topbar"><a class="brand" href="#"><span class="logo">V</span><span>WEBVIEW <b>VM LAB</b></span></a><div class="top-actions"><span id="vm-state" class="pill">VM STOPPED</span><button id="fullscreen" class="button subtle">Fullscreen</button></div></header>
-<main class="layout">
-<aside class="sidebar"><div class="side-title">WORKSPACE</div><button class="nav" data-tab="browser">◎ <span>WebView browser</span></button><button class="nav active" data-tab="machine">▣ <span>Virtual machine</span></button><button class="nav" data-tab="assembler">⌘ <span>Assembly studio</span></button><button class="nav" data-tab="help">ⓘ <span>Help & limits</span></button><div class="side-note"><b>v86 x86 emulator</b><p>Runs an x86 PC in your browser. The guest OS supplies the actual browser/WebView engine.</p></div></aside>
-<section class="content">
-<section id="tab-machine" class="tab active"><div class="heading"><div><div class="eyebrow">MACHINE</div><h1>Virtual machine</h1><p>Boot a local disk image or ISO in the v86 virtual PC.</p></div><div class="machine-actions"><button id="choose-image" class="button">Load image</button><button id="start-vm" class="button primary">Start VM</button></div></div>
-<div class="machine-grid"><div class="vm-card"><div class="card-head"><b>DISPLAY</b><span id="display-status">Waiting for v86 runtime</span></div><div id="screen" class="screen"><div id="empty-screen"><div class="big-logo">V86</div><h2>Guest display</h2><p>Add v86 runtime assets, then start a bootable image.</p><button id="screen-start" class="button primary">Start virtual machine</button></div></div><div class="screen-foot"><span>⦿ <span id="vm-status">Stopped</span></span><span id="image-label">No boot image selected</span></div></div>
-<div class="right-stack"><div class="panel"><div class="card-head"><b>BOOT MEDIA</b></div><p id="boot-info">Default: <code>./images/disk.img</code></p><button id="default-image" class="button full">Use default disk</button><button id="build-image" class="button full">Build from Assembly Studio</button></div><div class="panel"><div class="card-head"><b>CONTROLS</b></div><div class="control-grid"><button id="pause" class="button" disabled>Pause</button><button id="resume" class="button" disabled>Resume</button><button id="reset" class="button" disabled>Reset</button><button id="stop" class="button danger" disabled>Stop</button></div></div><div class="panel"><div class="card-head"><b>SERIAL CONSOLE</b><button id="clear-serial" class="text-button">Clear</button></div><pre id="serial">Serial output will appear here…</pre><form id="serial-form"><input id="serial-input" placeholder="Send COM1 input…" autocomplete="off"><button class="button">Send</button></form></div></div></div>
-</section>
-<section id="tab-browser" class="tab"><div class="heading"><div><div class="eyebrow">WEB BROWSER</div><h1>WebView</h1><p>Browse sites inside the app where the destination permits embedding.</p></div></div><div class="browser-shell"><form id="web-form" class="web-toolbar"><button type="button" id="web-back" class="button" title="Back" disabled>←</button><button type="button" id="web-forward" class="button" title="Forward" disabled>→</button><button type="button" id="web-reload" class="button" title="Reload">↻</button><input id="web-address" type="url" placeholder="https://example.com" value="https://example.com" aria-label="Website address"><button class="button primary" type="submit">Go</button><button type="button" id="web-open" class="button">↗</button></form><div class="web-warning" id="web-warning">Some websites block being displayed inside another page (CSP frame-ancestors or X-Frame-Options). Use ↗ to open those sites in a new tab.</div><iframe id="web-frame" title="Embedded web browser" src="https://example.com/" referrerpolicy="no-referrer" sandbox="allow-forms allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads"></iframe></div></section>\n<section id="tab-assembler" class="tab"><div class="heading"><div><div class="eyebrow">DEVELOPMENT</div><h1>Assembly studio</h1><p>Write 16-bit x86 real-mode assembly and export a bootable floppy IMG or El Torito ISO.</p></div><div class="machine-actions"><button id="compile" class="button primary">Assemble & build</button></div></div>
-<div class="editor-panel"><div class="editor-toolbar"><span>boot.asm</span><div><button id="sample" class="text-button">Load example</button><button id="download-asm" class="text-button">Export source</button></div></div><textarea id="source" spellcheck="false" aria-label="Assembly source">; Minimal 16-bit BIOS boot sector example
-bits 16
-org 0x7c00
-start:
-    mov ax, 0x0003
-    int 0x10
-    mov si, message
-.print:
-    lodsb
-    test al, al
-    jz .halt
-    mov ah, 0x0e
-    int 0x10
-    jmp .print
-.halt:
-    cli
-    hlt
-message:
-    db "Hello from your own x86 boot sector!", 0
-</textarea><div class="compile-options"><label>Output format <select id="format"><option value="img">Bootable floppy image (.img)</option><option value="iso">Bootable ISO (.iso)</option><option value="bin">Raw binary (.bin)</option></select></label><label>Image name <input id="filename" value="webview-os"></label></div><div id="compile-status" class="compile-status">Ready. Supported instructions and directives are documented in Help & limits.</div><div class="output-row"><button id="download-output" class="button" disabled>Download image</button><button id="boot-output" class="button primary" disabled>Boot this image</button><span id="output-meta"></span></div></div><div class="panel instruction-panel"><b>Supported assembler subset</b><p><code>bits 16</code>, <code>org</code>, labels, <code>db</code>, <code>dw</code>, <code>nop</code>, <code>hlt</code>, <code>cli</code>, <code>sti</code>, <code>int</code>, <code>jmp</code>, <code>mov reg,imm</code>, <code>xor reg,reg</code>, <code>test al,al</code>, <code>lodsb</code>. This is a deliberately small NASM-like assembler, not full NASM.</p></div></section>
-<section id="tab-help" class="tab"><div class="heading"><div><div class="eyebrow">DOCUMENTATION</div><h1>Help & limitations</h1><p>What this emulator does—and what it does not do.</p></div></div><div class="panel help"><h3>WebView emulation</h3><p>v86 emulates an x86 PC, not Android WebView or Chromium itself. To get a real browser inside the guest, boot a compatible OS image that includes a browser. The app's host interface is a browser-like shell around the virtual machine.</p><h3>Assembly image builder</h3><p>The built-in assembler handles a small subset of 16-bit x86 real-mode instructions and data directives. It creates a 1.44 MB FAT12-style floppy image with a BIOS boot sector, or wraps that floppy as an El Torito bootable ISO. It is suitable for tiny boot-sector experiments, not general-purpose operating systems or protected-mode kernels.</p><h3>Runtime assets</h3><p>Place a compatible v86 distribution at <code>v86/build/libv86.js</code> and <code>v86/build/v86.wasm</code>, plus BIOS files at <code>v86/bios/seabios.bin</code> and <code>v86/bios/vgabios.bin</code>. Third-party binaries and guest OS images are not bundled.</p><h3>Browser requirements</h3><p>Serve over HTTPS or localhost. Large disk images consume memory when loaded. Only boot images you trust. Browser security restrictions prevent this page from accessing arbitrary files on your computer.</p></div></section>
-</section></main>
-<script src="./v86/build/libv86.js"></script><script src="./compiler.js"></script><script src="./browser.js"></script><script src="./app.js"></script></body></html>
+  <header id="toolbar">
+    <div class="nav-buttons">
+      <button id="back" class="icon-button" title="Back" aria-label="Back">←</button>
+      <button id="forward" class="icon-button" title="Forward" aria-label="Forward">→</button>
+      <button id="reload" class="icon-button" title="Reload" aria-label="Reload">↻</button>
+    </div>
+    <form id="address_form">
+      <input id="address" type="text" value="https://example.com" placeholder="Enter a URL" autocomplete="url" spellcheck="false" aria-label="Browser address">
+      <button id="go" type="submit">Go</button>
+    </form>
+    <span id="status" class="status status-loading">Loading</span>
+    <div class="toolbar-actions">
+      <button id="save_state" class="action-button" type="button">Save state</button>
+      <button id="restore_state" class="action-button" type="button">Restore</button>
+      <button id="serial_toggle" class="action-button" type="button" aria-expanded="false">Terminal</button>
+      <button id="fullscreen" class="icon-button" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
+    </div>
+  </header>
+
+  <main id="screen_container" aria-label="Virtual PC display">
+    <div id="screen_text" class="screen-text" style="white-space:pre;font:14px monospace;line-height:14px"></div>
+    <canvas id="screen_canvas" class="screen-canvas" width="640" height="400"></canvas>
+    <div id="progress_overlay">
+      <div class="progress-card">
+        <div class="progress-heading"><span class="pulse-dot"></span><strong id="progress_title">Preparing virtual PC</strong></div>
+        <div class="progress-track"><div id="progress_bar"></div></div>
+        <p id="progress_text">Loading emulator resources…</p>
+      </div>
+    </div>
+  </main>
+
+  <section id="serial_drawer" class="serial-drawer" aria-label="Serial terminal" aria-hidden="true">
+    <div class="drawer-heading">
+      <strong>Serial console</strong>
+      <div class="drawer-actions">
+        <button id="clear_serial" type="button">Clear</button>
+        <button id="serial_close" type="button">Close</button>
+      </div>
+    </div>
+    <pre id="serial_output" aria-live="polite"></pre>
+    <form id="serial_form">
+      <label for="serial_input">guest$</label>
+      <input id="serial_input" type="text" autocomplete="off" spellcheck="false" placeholder="Type a guest shell command and press Enter">
+      <button type="submit">Send</button>
+    </form>
+  </section>
+</body>
+</html>
