@@ -1,9 +1,9 @@
 BITS 16
-ORG 0x0000
+ORG 0x10000
 
 start:
     cli
-    xor ax, ax
+    mov ax, cs
     mov ds, ax
     mov es, ax
     mov ss, ax
@@ -16,7 +16,7 @@ start:
     out 0x92, al
 
     ; Load flat 32-bit code/data descriptors and enter protected mode.
-    lgdt [gdt_descriptor]
+    lgdt [gdt_descriptor - 0x10000]
     mov eax, cr0
     or eax, 1
     mov cr0, eax
@@ -43,6 +43,10 @@ protected_entry:
     mov ss, ax
     mov esp, 0x90000
     cld
+
+    call serial_init
+    mov esi, boot_signal
+    call serial_print
 
     mov edi, 0xB8000
     mov esi, banner
@@ -283,3 +287,40 @@ cmd_version db 'version',0
 cmd_clear db 'clear',0
 input_length db 0
 input_buffer times 64 db 0
+
+; COM1 boot signal consumed by the host status UI.
+serial_init:
+    mov dx, 0x3F9
+    xor al, al
+    out dx, al
+    mov dx, 0x3FB
+    mov al, 0x80
+    out dx, al
+    mov dx, 0x3F8
+    mov al, 1
+    out dx, al
+    mov dx, 0x3F9
+    xor al, al
+    out dx, al
+    mov dx, 0x3FB
+    mov al, 3
+    out dx, al
+    ret
+
+serial_print:
+    lodsb
+    test al, al
+    jz .done
+.wait:
+    mov dx, 0x3FD
+    in al, dx
+    test al, 0x20
+    jz .wait
+    mov al, [esi-1]
+    mov dx, 0x3F8
+    out dx, al
+    jmp serial_print
+.done:
+    ret
+
+boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
