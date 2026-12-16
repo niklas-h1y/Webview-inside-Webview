@@ -75,12 +75,12 @@ jobs:
           with open(source, "rb") as image:
               for start in range(0, total, chunk_size):
                   chunk = image.read(chunk_size)
-                  chunk = chunk.ljust(chunk_size, b"\\0")
+                  chunk = chunk.ljust(chunk_size, bytes(1))
                   target = f"iso/linux-{start}-{start + chunk_size}.iso"
                   with open(target, "wb") as part:
                       part.write(chunk)
           with open("iso/linux.iso.size", "w", encoding="ascii") as manifest:
-              manifest.write(str(total) + "\\n")
+              manifest.write(str(total) + chr(10))
           print(f"Split {total} ISO bytes into {(total + chunk_size - 1) // chunk_size} chunks")
           PY
 
