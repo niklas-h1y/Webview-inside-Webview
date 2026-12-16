@@ -7,21 +7,21 @@ button{color:#e8edf5;background:#202735;border:1px solid #354052;border-radius:7
 button:hover{background:#2b3749;border-color:#53627a}
 button:focus-visible,input:focus-visible{outline:2px solid #65a7ff;outline-offset:2px}
 button:disabled{opacity:.45;cursor:wait}
-#toolbar{height:48px;min-height:48px;width:100%;display:flex;align-items:center;gap:10px;padding:0 12px;background:#141a24;border-bottom:1px solid #293241;z-index:5}
-.nav-buttons,.toolbar-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
-.icon-button{width:34px;height:32px;font-size:19px;line-height:1;padding:0}
-#address_form{display:flex;align-items:center;gap:6px;flex:1;min-width:80px;max-width:900px;margin:0 auto}
-#address{height:32px;min-width:0;flex:1;padding:0 12px;color:#e8edf5;background:#0b1018;border:1px solid #303b4c;border-radius:7px}
+#toolbar{height:48px;min-height:48px;flex:0 0 48px;width:100%;display:flex;flex-flow:row nowrap;align-items:center;gap:8px;padding:0 12px;background:#141a24;border-bottom:1px solid #293241;z-index:5;overflow-x:auto;overflow-y:hidden;white-space:nowrap;scrollbar-width:thin}
+.nav-buttons,.toolbar-actions{display:flex;flex-flow:row nowrap;align-items:center;gap:6px;flex:0 0 auto}
+.icon-button{width:34px;height:32px;font-size:19px;line-height:1;padding:0;flex:0 0 auto}
+#address_form{display:flex;flex-flow:row nowrap;align-items:center;gap:6px;flex:1 1 280px;min-width:145px;max-width:900px;margin:0 auto}
+#address{height:32px;min-width:0;flex:1 1 auto;padding:0 12px;color:#e8edf5;background:#0b1018;border:1px solid #303b4c;border-radius:7px}
 #address::placeholder{color:#778398}
-#go{height:32px;padding:0 14px;background:#2867bd;border-color:#3479d5}
+#go{height:32px;padding:0 14px;background:#2867bd;border-color:#3479d5;flex:0 0 auto}
 #go:hover{background:#3479d5}
-.status{white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:6px 9px;border-radius:20px;background:#253041;color:#b8c5d8}
+.status{white-space:nowrap;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:6px 9px;border-radius:20px;background:#253041;color:#b8c5d8;flex:0 0 auto}
 .status-loading{color:#f5ca75;background:#3b3020}
 .status-ready{color:#83e0ac;background:#183628}
 .status-error{color:#ff9b9b;background:#402323}
-.action-button{height:32px;padding:0 10px;font-size:12px;white-space:nowrap}
-#screen_container{position:relative;flex:1;min-height:0;width:100%;height:calc(100vh - 48px);overflow:hidden;background:#05070b;display:flex;align-items:center;justify-content:center;touch-action:none}
-.screen-canvas{display:block;width:100%;height:100%;object-fit:contain;image-rendering:auto}
+.action-button{height:32px;padding:0 10px;font-size:12px;white-space:nowrap;flex:0 0 auto}
+#screen_container{position:relative;flex:1 1 auto;min-height:0;width:100%;height:calc(100vh - 48px);height:calc(100dvh - 48px);overflow:hidden;background:#05070b;display:flex;align-items:center;justify-content:center;touch-action:none}
+.screen-canvas{display:block;width:100%;height:100%;object-fit:contain;image-rendering:auto;touch-action:none}
 .screen-text{display:none;max-width:100%;max-height:100%;overflow:hidden;color:#e6e6e6;background:#000;align-self:flex-start;justify-self:flex-start}
 #progress_overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(5,8,13,.82);backdrop-filter:blur(7px);z-index:2;transition:opacity .25s}
 #progress_overlay.hidden{opacity:0;pointer-events:none}
@@ -33,6 +33,11 @@ button:disabled{opacity:.45;cursor:wait}
 #progress_bar{width:0;height:100%;background:linear-gradient(90deg,#367bd5,#67b4ff);border-radius:8px;transition:width .2s}
 #progress_text{margin:0;color:#9eacc0;font-size:12px}
 @keyframes pulse{50%{box-shadow:0 0 0 9px #65a7ff08}}
+#virtual_keyboard{position:absolute;right:12px;top:58px;z-index:9;display:none;align-items:center;gap:7px;padding:10px;background:#151d29;border:1px solid #354052;border-radius:10px;box-shadow:0 12px 40px #0009}
+#virtual_keyboard.open{display:flex}
+#virtual_keyboard label{font-size:12px;color:#aab8ca}
+#guest_text{width:min(42vw,280px);min-width:120px;height:32px;padding:0 9px;color:#e8edf5;background:#080c12;border:1px solid #303b4c;border-radius:6px}
+#virtual_keyboard button{height:32px;padding:0 10px;font-size:12px}
 .serial-drawer{position:absolute;left:0;right:0;bottom:0;height:min(300px,48vh);z-index:8;display:flex;flex-direction:column;background:#0c1119;border-top:1px solid #354052;box-shadow:0 -12px 40px #0008;transform:translateY(105%);visibility:hidden;transition:transform .2s ease,visibility .2s}
 .serial-drawer.open{transform:translateY(0);visibility:visible}
 .drawer-heading{height:38px;min-height:38px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:#171f2b;border-bottom:1px solid #293241;font-size:12px}
@@ -43,5 +48,6 @@ button:disabled{opacity:.45;cursor:wait}
 #serial_form label{color:#8fce9e;font:12px ui-monospace,monospace}
 #serial_input{flex:1;min-width:0;height:30px;padding:0 9px;color:#e8edf5;background:#080c12;border:1px solid #303b4c;border-radius:5px;font:12px ui-monospace,monospace}
 #serial_form button{height:30px;padding:0 12px;font-size:12px}
-@media(max-width:850px){#toolbar{gap:6px;padding:0 7px}.toolbar-actions{gap:4px}.action-button{padding:0 7px;font-size:11px}.status{font-size:9px;padding:5px 7px}}
-@media(max-width:620px){#toolbar{height:auto;min-height:48px;flex-wrap:wrap;padding:6px;gap:5px}.nav-buttons{gap:3px}.icon-button{width:30px;height:30px}.status{margin-left:auto}.toolbar-actions{width:100%;justify-content:flex-end}.action-button{height:27px}#address_form{order:2;flex-basis:100%;max-width:none}#screen_container{height:calc(100vh - 86px)}}
+@media(max-width:700px){#toolbar{gap:5px;padding:0 6px}.nav-buttons,.toolbar-actions{gap:4px}.icon-button{width:30px}.action-button{height:30px;padding:0 7px;font-size:11px}#address_form{min-width:130px;flex-basis:160px}#go{padding:0 9px}.status{font-size:9px;padding:5px 6px}}
+@media(max-width:430px){#toolbar{gap:4px;padding:0 5px}.nav-buttons{gap:2px}.icon-button{width:28px;height:29px;font-size:17px}.toolbar-actions{gap:3px}.action-button{padding:0 6px;font-size:10px}#address_form{min-width:125px;flex-basis:145px}#address{padding:0 7px;font-size:12px}.status{font-size:8px;padding:4px 5px}}
+@media(max-width:370px){#toolbar{gap:3px}.toolbar-actions .action-button{padding:0 5px}#address_form{min-width:115px;flex-basis:130px}}

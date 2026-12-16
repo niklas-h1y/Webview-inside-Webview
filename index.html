@@ -27,6 +27,7 @@
       <button id="save_state" class="action-button" type="button">Save state</button>
       <button id="restore_state" class="action-button" type="button">Restore</button>
       <button id="serial_toggle" class="action-button" type="button" aria-expanded="false">Terminal</button>
+      <button id="keyboard_toggle" class="action-button" type="button" aria-expanded="false">Keyboard</button>
       <button id="fullscreen" class="icon-button" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
     </div>
   </header>
@@ -42,6 +43,13 @@
       </div>
     </div>
   </main>
+
+  <form id="virtual_keyboard" aria-hidden="true">
+    <label for="guest_text">Send text to Linux</label>
+    <input id="guest_text" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type using your tablet keyboard">
+    <button type="submit">Send</button>
+    <button id="keyboard_close" type="button">Close</button>
+  </form>
 
   <section id="serial_drawer" class="serial-drawer" aria-label="Serial terminal" aria-hidden="true">
     <div class="drawer-heading">

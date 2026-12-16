@@ -1,4 +1,4 @@
-name: Deploy WebVM PWA to GitHub Pages
+name: Build VM assets and deploy WebVM PWA
 
 on:
   push:
@@ -23,12 +23,40 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Download official v86 runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p v86 iso
+          BASE="https://github.com/copy/v86/releases/download/latest"
+          curl -fL --retry 3 "$BASE/libv86.js" -o v86/libv86.js
+          curl -fL --retry 3 "$BASE/v86.wasm" -o v86/v86.wasm
+          curl -fL --retry 3 "https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin" -o v86/seabios.bin
+          curl -fL --retry 3 "https://raw.githubusercontent.com/copy/v86/master/bios/vgabios.bin" -o v86/vgabios.bin
+          test -s v86/libv86.js
+          test -s v86/v86.wasm
+          test -s v86/seabios.bin
+          test -s v86/vgabios.bin
+
+      - name: Download lightweight x86 Linux desktop with browsers
+        shell: bash
+        run: |
+          set -euo pipefail
+          ISO_URL="https://distro.ibiblio.org/damnsmall/current/dsl-4.4.10.iso"
+          curl -fL --retry 3 "$ISO_URL" -o iso/linux.iso
+          test -s iso/linux.iso
+          # Pin the upstream image digest to detect truncated or changed downloads.
+          echo "6d9369c7b8fb0f23880c5ec44f5a4a2d9d628d7a1407ea83bf0b3249eda33537  iso/linux.iso" | sha256sum --check
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
+
       - name: Upload site artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

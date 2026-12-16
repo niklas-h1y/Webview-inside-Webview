@@ -1,4 +1,4 @@
-const CACHE_NAME = "webvm-pwa-v1";
+const CACHE_NAME = "webvm-pwa-v2";
 const APP_SHELL = [
   "./",
   "./index.html",

@@ -14,13 +14,15 @@
     cdrom: { url: "./iso/linux.iso" },
     network_relay_url: "wss://relay.widgetry.org/",
     screen_container: $("screen_container"),
-    autostart: true
+    autostart: false
   };
 
   let emulator = null;
   let vmReady = false;
   let serialBuffer = "";
   let serialDrawerOpen = false;
+  let virtualKeyboardOpen = false;
+  let pendingUrl = "";
   const addressHistory = [];
   let historyIndex = -1;
 
@@ -239,10 +241,11 @@
       ...VM_CONFIG,
       screen_container: $("screen_container"),
       memory_size: 512 * 1024 * 1024,
-      autostart: true
+      autostart: false
     };
     // Explicit canvas/text children are used by v86 as its screen output targets.
     config.screen_container = $("screen_container");
+    // Register listeners before starting the CPU so startup errors are visible.
     emulator = new V86(config);
 
     emulator.add_listener("download-progress", (event) => {
@@ -258,14 +261,28 @@
     emulator.add_listener("serial0-output", (text) => appendSerial(String(text)));
     emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
     emulator.add_listener("emulator-ready", () => {
-      progress("Virtual PC ready", "Waiting for Linux to finish booting…", 92);
-      setStatus("Booting", "loading");
+      progress("Starting Linux", "The virtual PC is ready; booting the desktop…", 92);
+      setStatus("Booting Linux", "loading");
+      emulator.run().catch((error) => {
+        setStatus("Boot failed", "error");
+        progress("Linux could not start", error.message || String(error), 0);
+      });
     });
     emulator.add_listener("emulator-started", () => {
-      vmReady = true;
-      setStatus("Running", "ready");
-      progress("Virtual PC running", "Guest started. Open the terminal to inspect boot output.", 100);
-      setTimeout(hideProgress, 700);
+      setStatus("Booting desktop", "loading");
+      progress("Linux is booting", "Allow up to 45 seconds for the graphical desktop. Start Dillo or Firefox in the guest.", 96);
+      // v86's started event means CPU execution began, not that Linux finished booting.
+      setTimeout(() => {
+        vmReady = true;
+        setStatus("Guest ready", "ready");
+        progress("Linux desktop ready", "Start Dillo or Firefox in the guest desktop, then use the address bar above.", 100);
+        setTimeout(hideProgress, 1800);
+        if (pendingUrl) {
+          const queued = pendingUrl;
+          pendingUrl = "";
+          navigate(queued, false);
+        }
+      }, 45000);
       if (addressHistory.length === 0) {
         const initial = normalizeUrl($("address").value);
         if (initial) {
@@ -292,6 +309,27 @@
     setStatus("Restore failed", "error"); appendSerial("\n[WebVM] Restore error: " + e.message + "\n");
   }));
   $("serial_toggle").addEventListener("click", () => toggleSerial());
+  $("keyboard_toggle").addEventListener("click", () => {
+    virtualKeyboardOpen = !virtualKeyboardOpen;
+    $("virtual_keyboard").classList.toggle("open", virtualKeyboardOpen);
+    $("virtual_keyboard").setAttribute("aria-hidden", String(!virtualKeyboardOpen));
+    $("keyboard_toggle").setAttribute("aria-expanded", String(virtualKeyboardOpen));
+    if (virtualKeyboardOpen) $("guest_text").focus();
+  });
+  $("keyboard_close").addEventListener("click", () => {
+    virtualKeyboardOpen = false;
+    $("virtual_keyboard").classList.remove("open");
+    $("virtual_keyboard").setAttribute("aria-hidden", "true");
+    $("keyboard_toggle").setAttribute("aria-expanded", "false");
+  });
+  $("virtual_keyboard").addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!emulator) return;
+    const value = $("guest_text").value;
+    emulator.keyboard_send_text(value);
+    $("guest_text").value = "";
+    $("guest_text").blur();
+  });
   $("serial_close").addEventListener("click", () => toggleSerial(false));
   $("clear_serial").addEventListener("click", () => { serialBuffer = ""; $("serial_output").textContent = ""; });
   $("serial_form").addEventListener("submit", (event) => {
@@ -306,6 +344,48 @@
       else await document.exitFullscreen();
     } catch (error) { appendSerial("[WebVM] Fullscreen unavailable: " + error.message + "\n"); }
   });
+
+  // Convert touch taps/drags into mouse events understood by v86's screen handlers.
+  const guestScreen = $("screen_container");
+  let activeTouchId = null;
+  let touchIsDown = false;
+  function dispatchTouchMouse(type, touch, buttons) {
+    const target = document.elementFromPoint(touch.clientX, touch.clientY);
+    const event = new MouseEvent(type, {
+      bubbles: true, cancelable: true, view: window,
+      clientX: touch.clientX, clientY: touch.clientY,
+      screenX: touch.screenX, screenY: touch.screenY,
+      button: 0, buttons
+    });
+    (target && guestScreen.contains(target) ? target : guestScreen).dispatchEvent(event);
+  }
+  guestScreen.addEventListener("touchstart", (event) => {
+    if (!event.changedTouches.length) return;
+    event.preventDefault();
+    const touch = event.changedTouches[0];
+    activeTouchId = touch.identifier;
+    touchIsDown = true;
+    dispatchTouchMouse("mousedown", touch, 1);
+  }, { passive: false });
+  guestScreen.addEventListener("touchmove", (event) => {
+    if (!touchIsDown) return;
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === activeTouchId);
+    if (!touch) return;
+    event.preventDefault();
+    dispatchTouchMouse("mousemove", touch, 1);
+  }, { passive: false });
+  const finishTouch = (event) => {
+    if (!touchIsDown) return;
+    const touch = Array.from(event.changedTouches).find((item) => item.identifier === activeTouchId);
+    if (touch) {
+      event.preventDefault();
+      dispatchTouchMouse("mouseup", touch, 0);
+    }
+    touchIsDown = false;
+    activeTouchId = null;
+  };
+  guestScreen.addEventListener("touchend", finishTouch, { passive: false });
+  guestScreen.addEventListener("touchcancel", finishTouch, { passive: false });
 
   $("screen_container").addEventListener("click", () => {
     if (document.pointerLockElement !== $("screen_container") && $("screen_container").requestPointerLock) {
@@ -333,7 +413,16 @@
     });
   }
 
-  initializeVM().catch((error) => {
+  // Verify deployment assets first, so a missing binary is reported explicitly.
+  async function verifyAssets() {
+    const assets = ["./v86/v86.wasm", "./v86/seabios.bin", "./v86/vgabios.bin", "./iso/linux.iso"];
+    for (const asset of assets) {
+      const response = await fetch(asset, { method: "HEAD", cache: "no-store" });
+      if (!response.ok) throw new Error("Missing VM asset " + asset + " (HTTP " + response.status + "). Redeploy the Pages workflow.");
+    }
+  }
+
+  verifyAssets().then(() => initializeVM()).catch((error) => {
     console.error(error);
     setStatus("VM unavailable", "error");
     progress("Could not start virtual PC", error.message, 0);
