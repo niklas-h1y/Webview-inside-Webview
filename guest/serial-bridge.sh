@@ -3,22 +3,31 @@
 SERIAL=/dev/ttyS0
 LOG=/tmp/webview-serial.log
 
+emit() {
+  printf '%s\n' "$1" >"$SERIAL"
+}
+
+emit "WEBVIEW_BOOT"
 while [ ! -c "$SERIAL" ]; do sleep 1; done
 stty -F "$SERIAL" 115200 raw -echo -ixon -ixoff 2>/dev/null || true
 
-# bootlocal.sh can run before X starts; wait for the desktop before launching Dillo.
+# bootlocal.sh may run before X starts. Report the wait instead of failing silently.
 export DISPLAY=:0
 tries=0
 while [ ! -S /tmp/.X11-unix/X0 ] && [ "$tries" -lt 180 ]; do
+  if [ $((tries % 15)) -eq 0 ]; then
+    emit "WEBVIEW_WAIT_X"
+  fi
   sleep 1
   tries=$((tries + 1))
 done
 if [ ! -S /tmp/.X11-unix/X0 ]; then
-  echo "WEBVIEW_ERROR: X desktop did not start" >"$SERIAL"
+  emit "WEBVIEW_ERROR: X desktop did not start within 180 seconds"
   exit 1
 fi
 
 if ! command -v dillo >/dev/null 2>&1; then
+  emit "WEBVIEW_INSTALLING_BROWSER"
   if command -v tce-load >/dev/null 2>&1; then
     tce-load -wi dillo >>"$LOG" 2>&1
   fi
@@ -27,26 +36,26 @@ fi
 if command -v dillo >/dev/null 2>&1; then
   dillo about:blank >>"$LOG" 2>&1 &
   DILLO_PID=$!
-  sleep 2
+  sleep 3
   if kill -0 "$DILLO_PID" 2>/dev/null; then
-    echo "WEBVIEW_READY" >"$SERIAL"
+    emit "WEBVIEW_READY"
   else
-    echo "WEBVIEW_ERROR: Dillo failed to start; see $LOG" >"$SERIAL"
+    emit "WEBVIEW_ERROR: Dillo exited during startup; see /tmp/webview-serial.log"
     exit 1
   fi
 else
-  echo "WEBVIEW_ERROR: dillo unavailable" >"$SERIAL"
+  emit "WEBVIEW_ERROR: Dillo unavailable; extension download failed or tce-load is missing"
+  exit 1
 fi
 
+# Keep COM1 open for host navigation commands.
 while IFS= read -r url; do
   case "$url" in
     http://*|https://*)
-      if command -v dillo >/dev/null 2>&1; then
-        dillo "$url" >>"$LOG" 2>&1 &
-      fi
+      dillo "$url" >>"$LOG" 2>&1 &
       ;;
     *)
-      echo "WEBVIEW_ERROR: invalid URL" >"$SERIAL"
+      emit "WEBVIEW_ERROR: invalid URL received over serial"
       ;;
   esac
 done <"$SERIAL"

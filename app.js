@@ -267,6 +267,27 @@
     emulator.add_listener("serial0-output", (output) => {
       const text = String(output);
       appendSerial(text);
+      const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|INSTALLING_BROWSER):?([^\\r\\n]*)/);
+      if (stage) {
+        const labels = {
+          BOOT: ["Guest serial bridge started", "Waiting for the Linux desktop…", 94],
+          WAIT_X: ["Waiting for Linux desktop", "The guest has not created its X display yet.", 95],
+          INSTALLING_BROWSER: ["Installing guest browser", "Tiny Core is downloading and installing Dillo…", 97]
+        };
+        const detail = labels[stage[1]];
+        if (detail) {
+          setStatus(detail[0], "loading");
+          progress(detail[0], detail[1], detail[2]);
+        }
+      }
+      const errorMatch = text.match(/WEBVIEW_ERROR:?([^\\r\\n]*)/);
+      if (errorMatch) {
+        vmReady = false;
+        clearTimeout(startupWatchdog);
+        const reason = errorMatch[1].trim() || "The guest browser could not start.";
+        setStatus("Guest startup failed", "error");
+        progress("Guest browser failed to start", reason, 0);
+      }
       if (text.includes("WEBVIEW_READY")) {
         vmReady = true;
         clearTimeout(startupWatchdog);
@@ -318,7 +339,7 @@
     });
     emulator.add_listener("emulator-started", () => {
       setStatus("Booting guest", "loading");
-      progress("Linux is booting", "Waiting for the guest browser's serial-ready signal…", 96);
+      progress("Linux is booting", "Waiting for the guest serial bridge to report its startup stage…", 96);
       // CPU start is not guest readiness; WEBVIEW_READY from bootlocal is authoritative.
       if (addressHistory.length === 0) {
         const initial = normalizeUrl($("address").value);
@@ -478,11 +499,11 @@
   // Avoid a separate chain of HEAD requests that can stall silently on mobile browsers.
   let startupWatchdog = setTimeout(() => {
     if (vmReady) return;
-    const message = "VM startup is taking longer than 120 seconds. Check the browser console and network access to the v86 assets.";
+    const message = "No guest browser-ready signal after 5 minutes. Check the serial log above for the last guest startup stage.";
     setStatus("Startup timeout", "error");
     progress("Virtual PC is taking too long", message, 0);
     appendSerial("[WebVM] " + message + "\n");
-  }, 120000);
+  }, 300000);
 
   window.addEventListener("error", (event) => {
     if (!vmReady && event.message) {
