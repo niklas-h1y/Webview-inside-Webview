@@ -108,4 +108,4 @@ status db '  Kernel booted successfully.',13,10,0
 hint db 13,10,'  Assembly kernel prototype - keyboard input is active.',13,10,0
 newline db 13,10,'  > ',0
 erase db 8,' ',8,0
-ready_message db 'WEBVIEW_READY',13,10,0
+ready_message db 'WEBVIEW_OS_BOOTED',13,10,0
