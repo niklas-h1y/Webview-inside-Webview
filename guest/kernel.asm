@@ -45,12 +45,88 @@ detect_vbe:
     cmp ax, 0x004F
     jne .unavailable
     mov byte [vbe_available - 0x10000], 1
+    call find_vbe_mode
     jmp .done
 .unavailable:
     mov byte [vbe_available - 0x10000], 0
 .done:
     pop di
     pop es
+    mov ax, cs
+    mov ds, ax
+    ret
+
+; Walk the VBE mode list and select a supported direct-color LFB mode.
+; Prefer 32 bpp; accept 24 bpp as a fallback. BIOS mode information is
+; queried into physical 0x6200 while still in real mode.
+find_vbe_mode:
+    pushad
+    push es
+    xor ax, ax
+    mov es, ax
+    mov bx, [es:0x600E]
+    mov dx, [es:0x6010]
+    mov [vbe_modes_offset - 0x10000], bx
+    mov [vbe_modes_segment - 0x10000], dx
+.next_mode:
+    mov ax, [vbe_modes_segment - 0x10000]
+    mov es, ax
+    mov si, [vbe_modes_offset - 0x10000]
+    mov cx, [es:si]
+    add si, 2
+    mov [vbe_modes_offset - 0x10000], si
+    cmp cx, 0xFFFF
+    je .done
+    mov [vbe_candidate - 0x10000], cx
+    xor ax, ax
+    mov es, ax
+    mov di, 0x6200
+    mov ax, 0x4F01
+    mov cx, [vbe_candidate - 0x10000]
+    int 0x10
+    push ax
+    mov ax, cs
+    mov ds, ax
+    pop ax
+    cmp ax, 0x004F
+    jne .next_mode
+    xor ax, ax
+    mov es, ax
+    mov di, 0x6200
+    mov ax, [es:di]
+    and ax, 0x0091
+    cmp ax, 0x0091
+    jne .next_mode
+    cmp byte [es:di+27], 6
+    jne .next_mode
+    mov al, [es:di+25]
+    cmp al, 32
+    je .supported_bpp
+    cmp al, 24
+    jne .next_mode
+.supported_bpp:
+    cmp dword [es:di+40], 0
+    je .next_mode
+    mov ax, [vbe_candidate - 0x10000]
+    mov [vbe_selected_mode - 0x10000], ax
+    mov ax, [es:di+16]
+    mov [vbe_pitch - 0x10000], ax
+    mov ax, [es:di+18]
+    mov [vbe_width - 0x10000], ax
+    mov ax, [es:di+20]
+    mov [vbe_height - 0x10000], ax
+    mov al, [es:di+25]
+    mov [vbe_bpp - 0x10000], al
+    mov eax, [es:di+40]
+    mov [vbe_framebuffer - 0x10000], eax
+    mov byte [vbe_mode_found - 0x10000], 1
+    ; Keep scanning for a 32-bpp mode if the current candidate is 24-bpp.
+    cmp byte [vbe_bpp - 0x10000], 32
+    je .done
+    jmp .next_mode
+.done:
+    pop es
+    popad
     mov ax, cs
     mov ds, ax
     ret
@@ -213,7 +289,13 @@ protected_entry:
 .gfx:
     cmp byte [vbe_available], 0
     je .gfx_unavailable
-    mov esi, gfx_detected_text
+    cmp byte [vbe_mode_found], 0
+    je .gfx_no_mode
+    mov esi, gfx_mode_text
+    call puts
+    jmp .next
+.gfx_no_mode:
+    mov esi, gfx_no_mode_text
     call puts
     jmp .next
 .gfx_unavailable:
@@ -417,9 +499,21 @@ allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
 ticks_text db '  PIT ticks since boot: 0x',0
 gfx_detected_text db '  VBE controller detected; graphics mode discovery is ready.',10,0
+gfx_mode_text db '  Compatible linear-framebuffer mode found (24/32 bpp).',10,0
+gfx_no_mode_text db '  No supported 24/32-bpp linear-framebuffer mode found.',10,0
 gfx_unavailable_text db '  VBE controller not detected; keeping text mode.',10,0
 cmd_gfx db 'gfx',0
 vbe_available db 0
+vbe_mode_found db 0
+vbe_bpp db 0
+vbe_modes_offset dw 0
+vbe_modes_segment dw 0
+vbe_candidate dw 0
+vbe_selected_mode dw 0
+vbe_pitch dw 0
+vbe_width dw 0
+vbe_height dw 0
+vbe_framebuffer dd 0
 about_text db '  WebViewOS 32-bit protected-mode kernel.',10,0
 version_text db '  WebViewOS kernel prototype 0.3 (32-bit protected mode)',10,0
 cmd_help db 'help',0
