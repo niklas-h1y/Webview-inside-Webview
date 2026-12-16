@@ -37,7 +37,11 @@ jobs:
           test -n "$CORE"
           printf '%s\n' "$CORE" > build/core-path.txt
           gzip -dc "$CORE" > build/core.cpio
-          (cd build/rootfs && cpio -it --quiet -I ../core.cpio > ../core.list && grep -Ev '^(\\./)?dev(/|$)' ../core.list | xargs -r cpio -idm --no-absolute-filenames -I ../core.cpio)
+          # Extract as root so the original initramfs UID/GID ownership and
+          # device nodes survive. Extracting as the runner user silently turns
+          # root-owned Tiny Core system files into an unprivileged filesystem.
+          sudo cpio -idm --no-absolute-filenames -D build/rootfs -I build/core.cpio
+          sudo chown 0:0 build/rootfs
 
       - name: Inject serial bridge and rebuild initramfs
         shell: bash
