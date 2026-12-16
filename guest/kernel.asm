@@ -44,6 +44,14 @@ protected_entry:
     mov esp, 0x90000
     cld
 
+    ; Clear the complete 80x25 VGA text buffer before drawing the kernel
+    ; banner, so no SeaBIOS or bootloader characters remain visible.
+    mov edi, 0xB8000
+    mov ecx, 1000
+    mov eax, 0x07200720
+    rep stosd
+    mov edi, 0xB8000
+
     call serial_init
     mov esi, boot_signal
     call serial_print
