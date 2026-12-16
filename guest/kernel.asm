@@ -9,6 +9,9 @@ start:
     mov ss, ax
     mov sp, 0xFFF0
 
+    ; Ask the BIOS for the physical memory map while BIOS services are available.
+    call collect_e820
+
     ; Enable A20 through the fast gate.
     in al, 0x92
     or al, 2
@@ -43,6 +46,12 @@ protected_entry:
     mov ss, ax
     mov esp, 0x90000
     cld
+
+    ; Build a small physical-frame allocator from the BIOS E820 map, then
+    ; identity-map the first 4 MiB so kernel data, VGA, and page tables remain
+    ; accessible after paging is enabled.
+    call memory_init
+    call paging_init
 
     ; Clear the complete 80x25 VGA text buffer before drawing the kernel
     ; banner, so no SeaBIOS or bootloader characters remain visible.
@@ -131,6 +140,23 @@ protected_entry:
     jmp .next
 .version:
     mov esi, version_text
+    call puts
+    jmp .next
+.mem:
+    mov esi, memory_text
+    call puts
+    jmp .next
+.alloc:
+    call allocate_frame
+    test eax, eax
+    jz .alloc_failed
+    mov esi, allocated_text
+    call puts
+    call print_hex32
+    call newline
+    jmp .next
+.alloc_failed:
+    mov esi, no_frames_text
     call puts
     jmp .next
 .clear:
@@ -235,6 +261,8 @@ read_key:
     je .n
     cmp al, 0x2E
     je .c
+    cmp al, 0x32
+    je .m
     cmp al, 0x39
     je .space
     xor al, al
@@ -286,15 +314,149 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc',10,0
+memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
+allocated_text db '  Allocated 4 KiB frame at 0x',0
+no_frames_text db '  No free physical frames available.',10,0
 about_text db '  WebViewOS 32-bit protected-mode kernel.',10,0
 version_text db '  WebViewOS kernel prototype 0.3 (32-bit protected mode)',10,0
 cmd_help db 'help',0
 cmd_about db 'about',0
 cmd_version db 'version',0
 cmd_clear db 'clear',0
+cmd_mem db 'mem',0
+cmd_alloc db 'alloc',0
+hex_digits db '0123456789ABCDEF'
+frame_next dd 0
+frame_limit dd 0
+memory_map_count dw 0
 input_length db 0
 input_buffer times 64 db 0
+
+; Collect up to 32 BIOS E820 memory-map entries into physical address 0x5000.
+; This must run in real mode, before the BIOS is no longer callable.
+collect_e820:
+    push es
+    push di
+    push bp
+    xor bp, bp
+    xor ax, ax
+    mov es, ax
+    mov di, 0x5000
+.next_entry:
+    cmp bp, 32
+    jae .done
+    mov dword [es:di+20], 1
+    mov eax, 0xE820
+    mov edx, 0x534D4150
+    mov ecx, 24
+    int 0x15
+    jc .done
+    cmp eax, 0x534D4150
+    jne .done
+    inc bp
+    add di, 24
+    test ebx, ebx
+    jnz .next_entry
+.done:
+    mov [memory_map_count], bp
+    pop bp
+    pop di
+    pop es
+    mov ax, cs
+    mov es, ax
+    ret
+
+; Select a usable E820 region extending beyond 2 MiB. The first 2 MiB are
+; reserved for the boot environment, kernel, stack, VGA, and page tables.
+memory_init:
+    mov dword [frame_next], 0x00200000
+    mov dword [frame_limit], 0
+    mov esi, 0x5000
+    movzx ecx, word [memory_map_count]
+.scan:
+    test ecx, ecx
+    jz .done
+    cmp dword [esi+16], 1
+    jne .next
+    cmp dword [esi+4], 0
+    jne .next
+    cmp dword [esi+12], 0
+    jne .next
+    mov eax, [esi]
+    cmp eax, 0x00200000
+    ja .next
+    add eax, [esi+8]
+    jc .cap
+    cmp eax, 0x00200000
+    jbe .next
+    and eax, 0xFFFFF000
+    mov [frame_limit], eax
+    ret
+.cap:
+    mov dword [frame_limit], 0xFFFFF000
+    ret
+.next:
+    add esi, 24
+    dec ecx
+    jmp .scan
+.done:
+    ret
+
+; Identity-map physical addresses 0..4 MiB with 4 KiB pages.
+paging_init:
+    mov edi, 0x91000
+    xor eax, eax
+    mov ecx, 1024
+    rep stosd
+
+    mov edi, 0x92000
+    mov eax, 0x00000003
+    mov ecx, 1024
+.fill_table:
+    mov [edi], eax
+    add eax, 0x1000
+    add edi, 4
+    loop .fill_table
+
+    mov dword [0x91000], 0x00092003
+    mov eax, 0x00091000
+    mov cr3, eax
+    mov eax, cr0
+    or eax, 0x80000000
+    mov cr0, eax
+    jmp short .paging_on
+.paging_on:
+    ret
+
+; Return the next available 4 KiB physical frame in EAX, or zero on exhaustion.
+allocate_frame:
+    mov eax, [frame_next]
+    cmp eax, [frame_limit]
+    jae .empty
+    add dword [frame_next], 0x1000
+    ret
+.empty:
+    xor eax, eax
+    ret
+
+; Display EAX as eight hexadecimal digits without a prefix.
+print_hex32:
+    pushad
+    mov ebx, eax
+    mov ecx, 8
+.digit:
+    rol ebx, 4
+    mov eax, ebx
+    shr eax, 28
+    and eax, 0x0F
+    mov al, [hex_digits+eax]
+    mov ah, 0x07
+    mov [edi], ax
+    add edi, 2
+    loop .digit
+    popad
+    ret
 
 ; COM1 boot signal consumed by the host status UI.
 serial_init:
