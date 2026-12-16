@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Webview inside Webview",
+  "short_name": "Webview VM",
+  "description": "A fullscreen browser-style interface powered by a v86 virtual machine.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

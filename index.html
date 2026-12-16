@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#090d16">
+  <meta name="description" content="A fullscreen browser-style interface powered by a v86 virtual machine.">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>Webview inside Webview</title>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand"><span class="brand-mark">V</span><span>Webview <b>VM</b></span></div>
+    <form id="address-form" class="address-form">
+      <span class="lock" aria-hidden="true">⌑</span>
+      <input id="address" aria-label="Guest URL or command" value="about:blank" autocomplete="off" spellcheck="false">
+      <button class="go-button" type="submit">Go</button>
+    </form>
+    <div class="toolbar-actions">
+      <button id="serial-toggle" class="icon-button" title="Serial console" aria-label="Serial console">⌘</button>
+      <button id="fullscreen" class="icon-button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="vm-panel" aria-label="Virtual machine display">
+      <div id="screen" class="screen">
+        <div id="screen-placeholder" class="placeholder">
+          <div class="loader-logo">V86</div>
+          <h1>Your virtual machine</h1>
+          <p>Add the v86 runtime and a bootable disk image, then press Start.</p>
+          <button id="start" class="primary-button">Start VM</button>
+          <small id="status" role="status">Ready · waiting for runtime assets</small>
+        </div>
+      </div>
+      <div class="vm-footer">
+        <span><i id="status-dot" class="status-dot"></i><span id="footer-status">Stopped</span></span>
+        <span id="runtime-hint">v86 runtime required</span>
+      </div>
+    </section>
+  </main>
+
+  <section id="serial-drawer" class="serial-drawer" aria-label="Serial console" hidden>
+    <div class="drawer-head"><strong>Serial console</strong><button id="serial-close" class="icon-button" aria-label="Close serial console">×</button></div>
+    <pre id="serial-output" aria-live="polite"></pre>
+    <form id="serial-form"><input id="serial-input" aria-label="Serial input" placeholder="Send text to COM1…"><button type="submit">Send</button></form>
+  </section>
+
+  <footer class="controls">
+    <button id="pause" disabled>Pause</button>
+    <button id="resume" disabled>Resume</button>
+    <button id="reset" disabled>Reset</button>
+    <button id="save" disabled>Save state</button>
+    <button id="restore" disabled>Restore state</button>
+    <button id="stop" disabled>Stop</button>
+    <span class="control-spacer"></span>
+    <span class="hint">Powered by <a href="https://github.com/copy/v86" target="_blank" rel="noreferrer">v86</a></span>
+  </footer>
+
+  <script src="./v86/build/libv86.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
