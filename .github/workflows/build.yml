@@ -65,6 +65,24 @@ jobs:
           test "$(dd if=iso/linux.iso bs=1 skip=32769 count=5 2>/dev/null)" = CD001
           xorriso -indev iso/linux.iso -report_el_torito plain 2>&1 | tee build/eltorito-report.txt
           grep -q "El Torito" build/eltorito-report.txt
+          # GitHub Pages static hosting is more reliable with v86's fixed-size
+          # part-file mode than HTTP Range requests. The final chunk is padded.
+          python3 - <<'PY'
+          import os
+          chunk_size = 4 * 1024 * 1024
+          source = "iso/linux.iso"
+          total = os.path.getsize(source)
+          with open(source, "rb") as image:
+              for start in range(0, total, chunk_size):
+                  chunk = image.read(chunk_size)
+                  chunk = chunk.ljust(chunk_size, b"\\0")
+                  target = f"iso/linux-{start}-{start + chunk_size}.iso"
+                  with open(target, "wb") as part:
+                      part.write(chunk)
+          with open("iso/linux.iso.size", "w", encoding="ascii") as manifest:
+              manifest.write(str(total) + "\\n")
+          print(f"Split {total} ISO bytes into {(total + chunk_size - 1) // chunk_size} chunks")
+          PY
 
       - name: Download v86 runtime and BIOS
         run: |
@@ -94,9 +112,12 @@ jobs:
           set -euo pipefail
           mkdir -p site
           cp index.html app.js browser.js compiler.js styles.css manifest.json sw.js icon.svg site/
-          cp -a iso v86 site/
+          mkdir -p site/iso
+          cp iso/linux-*.iso iso/linux.iso.size site/iso/
+          cp -a v86 site/
           test -s site/index.html
-          test -s site/iso/linux.iso
+          test -s site/iso/linux.iso.size
+          test -s site/iso/linux-0-4194304.iso
           test -s site/v86/libv86.js
           du -sh site
 
