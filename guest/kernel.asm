@@ -332,6 +332,10 @@ protected_entry:
     mov ebp, cmd_cat
     call match_command
     jnc .cat
+    mov esi, input_buffer
+    mov ebp, cmd_cat
+    call match_prefix
+    jnc .cat
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -372,8 +376,31 @@ protected_entry:
 .ls:
     call fs_list
     jmp .next
-.cat:
+ .cat:
+    ; "cat" defaults to README; "cat <path>" resolves a VFS entry.
     mov esi, fs_readme_content
+    cmp byte [input_buffer+3], 0
+    je .cat_print
+    cmp byte [input_buffer+3], ' '
+    jne .cat_not_found
+    lea esi, [input_buffer+4]
+    mov ebp, fs_readme_path
+    call match_command
+    jnc .cat_readme
+    lea esi, [input_buffer+4]
+    mov ebp, fs_info_path
+    call match_command
+    jnc .cat_info
+    jmp .cat_not_found
+.cat_readme:
+    mov esi, fs_readme_content
+    jmp .cat_print
+.cat_info:
+    mov esi, fs_info_content
+    jmp .cat_print
+.cat_not_found:
+    mov esi, fs_not_found
+.cat_print:
     call puts
     jmp .next
 .gfx:
@@ -563,6 +590,35 @@ fs_list:
 .done:
     ret
 
+; Match a command prefix, accepting only end-of-string or a space after it.
+; ESI points at input and EBP at the zero-terminated command name.
+match_prefix:
+    push esi
+    push ebp
+.next_prefix:
+    mov al, [ebp]
+    cmp al, 0
+    je .boundary
+    cmp al, [esi]
+    jne .prefix_no
+    inc esi
+    inc ebp
+    jmp .next_prefix
+.boundary:
+    cmp byte [esi], 0
+    je .prefix_yes
+    cmp byte [esi], ' '
+    jne .prefix_no
+.prefix_yes:
+    clc
+    jmp .prefix_done
+.prefix_no:
+    stc
+.prefix_done:
+    pop ebp
+    pop esi
+    ret
+
 ; Match ESI input with EBP command. Carry clear means equal.
 match_command:
 .next_char:
@@ -645,6 +701,14 @@ read_key:
     je .k
     cmp al, 0x39
     je .space
+    cmp al, 0x15
+    je .y
+    cmp al, 0x20
+    je .d
+    cmp al, 0x34
+    je .period
+    cmp al, 0x35
+    je .slash
     xor al, al
     ret
 .enter:
@@ -693,6 +757,14 @@ read_key:
     ret
 .k: mov al, 'k'
     ret
+.y: mov al, 'y'
+    ret
+.d: mov al, 'd'
+    ret
+.period: mov al, '.'
+    ret
+.slash: mov al, '/'
+    ret
 .space:
     mov al, ' '
     ret
@@ -709,7 +781,11 @@ fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
 fs_entries dd fs_readme_name, fs_info_name, 0
+fs_readme_path db '/README.TXT',0
+fs_info_path db '/SYSTEM/INFO.TXT',0
 fs_readme_content db '  WebViewOS',10,'  A browser-first x86 operating system.',10,'  This is the read-only in-memory filesystem.',10,0
+fs_info_content db '  System information',10,'  Kernel: 32-bit protected mode',10,'  Console: VBE linear framebuffer',10,'  Filesystem: read-only in-memory VFS',10,0
+fs_not_found db '  File not found. Use ls to list files.',10,0
 cmd_ls db 'ls',0
 cmd_cat db 'cat',0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
