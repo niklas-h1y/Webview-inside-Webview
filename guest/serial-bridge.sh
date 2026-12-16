@@ -7,7 +7,20 @@ emit() {
   printf '%s\n' "$1" >"$SERIAL"
 }
 
-while [ ! -c "$SERIAL" ]; do sleep 1; done
+# Load the standard 8250 UART driver before waiting for COM1 to appear.
+if command -v modprobe >/dev/null 2>&1; then
+  modprobe 8250 2>/dev/null || true
+  modprobe serial8250 2>/dev/null || true
+fi
+tries=0
+while [ ! -c "$SERIAL" ] && [ "$tries" -lt 30 ]; do
+  sleep 1
+  tries=$((tries + 1))
+done
+if [ ! -c "$SERIAL" ]; then
+  mknod "$SERIAL" c 4 64 2>/dev/null || true
+fi
+if [ ! -c "$SERIAL" ]; then exit 1; fi
 stty -F "$SERIAL" 115200 raw -echo -ixon -ixoff 2>/dev/null || true
 emit "WEBVIEW_BOOT"
 
