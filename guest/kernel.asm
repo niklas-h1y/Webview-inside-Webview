@@ -345,6 +345,7 @@ memory_map_count dw 0
 input_length db 0
 input_buffer times 64 db 0
 
+[BITS 16]
 ; Collect up to 32 BIOS E820 memory-map entries into physical address 0x5000.
 ; This must run in real mode, before the BIOS is no longer callable.
 collect_e820:
@@ -381,6 +382,7 @@ collect_e820:
     mov es, ax
     ret
 
+[BITS 32]
 ; Select a usable E820 region extending beyond 2 MiB. The first 2 MiB are
 ; reserved for the boot environment, kernel, stack, VGA, and page tables.
 memory_init:
