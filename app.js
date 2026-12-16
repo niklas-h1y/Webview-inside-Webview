@@ -281,8 +281,35 @@
       }
     });
     emulator.add_listener("serial0-output-byte", (byte) => appendSerial(String.fromCharCode(byte)));
-    emulator.add_listener("emulator-ready", () => {
-      progress("Starting Linux", "The virtual PC is ready; booting the desktop…", 92);
+    emulator.add_listener("emulator-ready", async () => {
+      progress("Preparing guest", "Checking for a prebuilt machine snapshot…", 92);
+      setStatus("Preparing guest", "loading");
+
+      // A CI snapshot is tied to this exact BIOS, v86 runtime and guest image.
+      // If it is absent or incompatible, fall back to a normal boot.
+      try {
+        const response = await fetch("./state.bin", { cache: "no-store" });
+        if (response.ok) {
+          const snapshot = await response.arrayBuffer();
+          if (snapshot.byteLength > 0) {
+            await callStateMethod(emulator.restore_state, snapshot);
+            vmReady = true;
+            setStatus("Guest restored", "ready");
+            progress("Guest restored", "Resumed the prebuilt Linux browser snapshot.", 100);
+            setTimeout(hideProgress, 900);
+            if (pendingUrl) {
+              const queued = pendingUrl;
+              pendingUrl = "";
+              navigate(queued, false);
+            }
+            return;
+          }
+        }
+      } catch (error) {
+        appendSerial("[WebVM] Snapshot restore unavailable; starting a fresh boot: " + error.message + "\\n");
+      }
+
+      progress("Starting Linux", "No usable snapshot; booting the guest normally…", 92);
       setStatus("Booting Linux", "loading");
       emulator.run().catch((error) => {
         setStatus("Boot failed", "error");

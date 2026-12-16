@@ -108,9 +108,18 @@ jobs:
           set -euo pipefail
           cat > build/snapshot.cjs <<'EOF'
           const fs = require("fs");
+          const http = require("http");
           const path = require("path");
           const puppeteer = require("puppeteer");
+          const root = path.resolve(".");
+          const server = http.createServer((req, res) => {
+            const pathname = decodeURIComponent(new URL(req.url, "http://127.0.0.1").pathname);
+            const file = path.resolve(root, "." + pathname);
+            if (!file.startsWith(root + path.sep)) { res.writeHead(403).end(); return; }
+            fs.createReadStream(file).on("error", () => { res.writeHead(404).end(); }).pipe(res);
+          });
           (async () => {
+            await new Promise(resolve => server.listen(4173, "127.0.0.1", resolve));
             const browser = await puppeteer.launch({
               headless: true,
               args: ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"]
@@ -119,26 +128,32 @@ jobs:
               const page = await browser.newPage();
               page.on("console", msg => console.log("[guest]", msg.text()));
               page.on("pageerror", err => console.error(err));
-              await page.goto("file://" + path.resolve("build/snapshot.html"), { waitUntil: "load" });
+              await page.goto("http://127.0.0.1:4173/build/snapshot.html", { waitUntil: "load" });
               await page.waitForFunction("window.vm !== undefined", { timeout: 60000 });
               await page.evaluate(() => window.bootPromise);
-              const state = await page.evaluate(async () => {
-                return await new Promise((resolve, reject) => {
+              const base64 = await page.evaluate(async () => {
+                const state = await new Promise((resolve, reject) => {
                   window.vm.save_state((error, value) => error ? reject(error) : resolve(value));
                 });
+                let bytes;
+                if (state instanceof ArrayBuffer) bytes = new Uint8Array(state);
+                else if (ArrayBuffer.isView(state)) bytes = new Uint8Array(state.buffer, state.byteOffset, state.byteLength);
+                else throw new Error("Unexpected v86 save_state format; refusing to write a corrupt snapshot");
+                let binary = "";
+                const chunk = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunk) {
+                  binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+                }
+                return btoa(binary);
               });
-              const bytes = await page.evaluate(value => {
-                if (value instanceof ArrayBuffer) return Array.from(new Uint8Array(value));
-                if (ArrayBuffer.isView(value)) return Array.from(new Uint8Array(value.buffer, value.byteOffset, value.byteLength));
-                throw new Error("Unexpected v86 save_state format; refusing to write a corrupt snapshot");
-              }, state);
-              fs.writeFileSync("state.bin", Buffer.from(bytes));
+              fs.writeFileSync("state.bin", Buffer.from(base64, "base64"));
               if (!fs.statSync("state.bin").size) throw new Error("Empty snapshot");
               console.log("Created state.bin:", fs.statSync("state.bin").size, "bytes");
             } finally {
               await browser.close();
+              server.close();
             }
-          })().catch(error => { console.error(error); process.exit(1); });
+          })().catch(error => { console.error(error); server.close(); process.exit(1); });
           EOF
           node build/snapshot.cjs
 
