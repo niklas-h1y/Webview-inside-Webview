@@ -35,10 +35,11 @@ jobs:
           nasm -f bin guest/kernel.asm -o build/kernel-nasm.bin
           gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \
             -fno-stack-protector -fno-asynchronous-unwind-tables \
-            -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror \\
+            -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror \
             -ffunction-sections -fdata-sections -c guest/kernel.c -o build/kernel-c.o
           ld -m elf_i386 -T guest/kernel.ld --oformat binary \
-            -o build/kernel-c.bin build/kernel-c.o
+            -Map=build/kernel-c.map -o build/kernel-c.bin build/kernel-c.o
+          grep -Eq '0x00016000[[:space:]]+c_kernel_entry' build/kernel-c.map
           test "$(stat -c%s build/boot.bin)" -eq 512
           test "$(stat -c%s build/kernel-nasm.bin)" -le 24576
           test "$(stat -c%s build/kernel-c.bin)" -gt 0
