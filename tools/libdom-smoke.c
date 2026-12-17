@@ -5,7 +5,7 @@
 
 #include <dom/dom.h>
 #include <dom/walk.h>
-#include "hubbub/parser.h"
+#include <dom/bindings/hubbub/parser.h>
 
 typedef struct {
     unsigned int h1, h2, p, div, section, li, br, hr, strong, b;
@@ -59,7 +59,7 @@ int main(void)
     tag_counts counts = {0};
     dom_hubbub_error parse_error;
     dom_exception dom_error;
-    enum dom_walk_cmd walk_result;
+    dom_exception walk_result;
     char text_copy[1024];
     size_t text_len;
 
