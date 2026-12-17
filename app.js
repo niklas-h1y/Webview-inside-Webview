@@ -318,7 +318,7 @@
         for (const property of ["color", "background-color", "background"]) {
           const declaration = match[2].match(new RegExp("(?:^|;)\\s*" + property + "\\s*:\\s*([^;]+)", "i"));
           if (declaration) {
-            const palette = cssColorIndex(declaration[1].trim().split(/\\s+/)[0]);
+            const palette = cssColorIndex(declaration[1].trim().split(/\s+/)[0]);
             if (palette !== null) cssRules.push({ selector: match[1].trim(), property, palette });
           }
         }
