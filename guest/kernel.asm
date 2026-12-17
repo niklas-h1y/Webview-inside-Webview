@@ -959,6 +959,28 @@ gfx_scroll_up:
 ; AL contains the character. Coordinates and framebuffer geometry are pixels.
 gfx_put_char:
     pushad
+    ; Wrap before drawing so a scaled glyph is never clipped at the right edge.
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    add eax, [gfx_cursor_x]
+    cmp eax, [gfx_width]
+    jbe .horizontal_ready
+    mov dword [gfx_cursor_x], 0
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    add [gfx_cursor_y], eax
+    mov edx, [gfx_cursor_y]
+    cmp edx, [gfx_height]
+    jb .horizontal_ready
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    call gfx_scroll_up
+    mov edx, [gfx_height]
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    sub edx, eax
+    mov [gfx_cursor_y], edx
+.horizontal_ready:
     movzx ebx, al
     shl ebx, 3
     add ebx, 0x7000
@@ -3190,6 +3212,8 @@ browser_render_begin:
     mov dword [gfx_cursor_x], 0
     mov dword [gfx_cursor_y], 0
 .text_only:
+    mov byte [browser_tag_state], 0
+    mov byte [browser_tag_closing], 0
     mov byte [browser_style_state], 0
     mov dword [browser_text_color], 0x00FFFFFF
     mov dword [browser_background_color], 0
