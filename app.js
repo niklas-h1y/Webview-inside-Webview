@@ -467,7 +467,8 @@
     if (next === pageLineOffset) return;
     pageLineOffset = next;
     renderPageLinks();
-    renderGuestPageWindow().catch((error) => {
+    const sequence = ++pageLoadSequence;
+    renderGuestPageWindow(sequence).catch((error) => {
       setStatus("Scroll failed", "error");
       appendSerial("[WebViewOS] Page scroll error: " + (error.message || String(error)) + "\n");
     });
