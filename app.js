@@ -315,17 +315,25 @@
     const cssRules = [];
     parsed.querySelectorAll("style").forEach((styleNode) => {
       for (const match of (styleNode.textContent || "").matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
-        const color = match[2].match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
-        if (color) {
-          const palette = cssColorIndex(color[1].trim());
-          if (palette !== null) cssRules.push({ selector: match[1].trim(), palette });
+        for (const property of ["color", "background-color", "background"]) {
+          const declaration = match[2].match(new RegExp("(?:^|;)\\s*" + property + "\\s*:\\s*([^;]+)", "i"));
+          if (declaration) {
+            const palette = cssColorIndex(declaration[1].trim().split(/\\s+/)[0]);
+            if (palette !== null) cssRules.push({ selector: match[1].trim(), property, palette });
+          }
         }
       }
     });
     parsed.querySelectorAll("style, script, noscript, template, svg, canvas").forEach((node) => node.remove());
     const styledNodes = new Map();
     for (const rule of cssRules) {
-      try { parsed.querySelectorAll(rule.selector).forEach((node) => styledNodes.set(node, rule.palette)); } catch (_) {}
+      try {
+        parsed.querySelectorAll(rule.selector).forEach((node) => {
+          const styles = styledNodes.get(node) || {};
+          styles[rule.property] = rule.palette;
+          styledNodes.set(node, styles);
+        });
+      } catch (_) {}
     }
 
     const blocks = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
@@ -342,10 +350,13 @@
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const tag = node.tagName;
+      const styles = styledNodes.get(node) || {};
       const inlineColor = node.style && node.style.color ? cssColorIndex(node.style.color) : null;
-      const ruleColor = styledNodes.get(node);
-      const selectedColor = inlineColor !== null ? inlineColor : ruleColor;
+      const inlineBackground = node.style ? cssColorIndex(node.style.backgroundColor || node.style.background) : null;
+      const selectedColor = inlineColor !== null ? inlineColor : styles.color;
+      const selectedBackground = inlineBackground !== null ? inlineBackground : styles["background-color"] !== undefined ? styles["background-color"] : styles.background;
       if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, selectedColor));
+      if (selectedBackground !== undefined && selectedBackground !== null) output.push(String.fromCharCode(0x1D, selectedBackground));
       if (tag === "BR" || tag === "HR") output.push("\n");
       if (blocks.has(tag)) output.push("\n");
       if (tag === "LI") output.push("* ");
@@ -373,6 +384,7 @@
       const textStart = output.length;
       for (const child of node.childNodes) visit(child);
       if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, 7));
+      if (selectedBackground !== undefined && selectedBackground !== null) output.push(String.fromCharCode(0x1D, 0));
       if (linkIndex) output.push(" [F" + linkIndex + "]");
       if (/^H[1-6]$/.test(tag)) {
         for (let i = textStart; i < output.length; i++) output[i] = output[i].toUpperCase();
