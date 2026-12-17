@@ -1269,10 +1269,10 @@ ne2k_poll_receive:
     ; Remote-DMA read the four-byte packet header at page:offset zero.
     mov dx, [net_io_base]
     add dx, 8
-    mov al, [net_rx_next]
+    xor al, al
     out dx, al
     inc dx
-    xor al, al
+    mov al, [net_rx_next]
     out dx, al
     mov dx, [net_io_base]
     add dx, 0x0A
