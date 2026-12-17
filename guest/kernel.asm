@@ -424,6 +424,9 @@ protected_entry:
 .net_init_failed:
     mov esi, net_init_failed_text
     call puts
+    movzx eax, byte [net_init_error]
+    call print_hex32
+    call newline
 .net_report:
     mov esi, net_found_text
     call puts
@@ -814,7 +817,7 @@ cmd_ipconfig db 'ipconfig',0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
-net_init_failed_text db '  NE2000 initialization failed; check PCI I/O BAR.',10,0
+net_init_failed_text db '  NE2000 initialization failed; diagnostic code: 0x',0
 net_missing_text db '  NE2000-compatible PCI adapter not found.',10,0
 ipconfig_header db '  WebViewOS network configuration',10,0
 ipconfig_mac db '  MAC address: ',0
@@ -825,6 +828,7 @@ net_pci_device db 0
 net_bar0 dd 0
 net_io_base dw 0
 net_reset_value db 0
+net_init_error db 0
 net_irq db 0
 net_mac times 6 db 0
 net_dma_status db 0
@@ -1188,8 +1192,19 @@ interrupts_init:
 ; Initialize the 8390 core of the NE2000-compatible adapter using PIO.
 ; The PROM is read with remote DMA; on a 16-bit NE2000, MAC octets are
 ; stored in alternating bytes in the first twelve PROM bytes.
+; Initialize the 8390 core with the correct 16-bit PROM DMA sequence.
 ne2k_init:
     mov byte [net_initialized], 0
+    mov byte [net_init_error], 0
+    ; BAR0 must be an I/O BAR (bit 0 set), not a memory-mapped BAR.
+    mov eax, [net_bar0]
+    test al, 1
+    jz .bad_bar
+    and eax, 0xFFFFFFFC
+    test eax, 0xFFFF0000
+    jnz .bad_bar
+    mov [net_io_base], ax
+    ; Enable PCI I/O decoding in this device's command register.
     movzx eax, byte [net_pci_device]
     shl eax, 11
     or eax, 0x80000004
@@ -1199,27 +1214,43 @@ ne2k_init:
     in ax, dx
     or ax, 1
     out dx, ax
-
-    mov dx, [net_bar0]
-    and dx, 0xFFFC
-    mov [net_io_base], dx
-    ; Reset the adapter and give the reset logic time to settle.
+    ; Read it back so a PCI config failure is reported separately.
+    mov dx, 0xCF8
+    movzx eax, byte [net_pci_device]
+    shl eax, 11
+    or eax, 0x80000004
+    out dx, eax
+    mov dx, 0xCFC
+    in ax, dx
+    test al, 1
+    jz .pci_io_disabled
+    ; Reset the adapter through its reset port.
     mov dx, [net_io_base]
     add dx, 0x1F
     in al, dx
     mov [net_reset_value], al
+    cmp al, 0xFF
+    je .bad_registers
     out dx, al
     mov ecx, 100000
 .reset_wait:
     loop .reset_wait
-
-    ; Stop NIC, select page zero, and initiate a 12-byte PROM remote read.
+    ; Stop NIC, select page zero, configure 16-bit DMA BEFORE PROM read.
     mov dx, [net_io_base]
     mov al, 0x21
     out dx, al
     mov dx, [net_io_base]
+    add dx, 0x0E
+    mov al, 0x49
+    out dx, al
+    ; Clear pending interrupt status and configure a 32-byte PROM read.
+    mov dx, [net_io_base]
+    add dx, 0x07
+    mov al, 0xFF
+    out dx, al
+    mov dx, [net_io_base]
     add dx, 0x0A
-    mov al, 12
+    mov al, 32
     out dx, al
     inc dx
     xor al, al
@@ -1234,7 +1265,7 @@ ne2k_init:
     mov dx, [net_io_base]
     mov al, 0x0A
     out dx, al
-    ; Wait boundedly for remote-DMA completion.
+    ; Wait boundedly for remote-DMA completion (ISR.RDC).
     mov ecx, 1000000
 .dma_wait:
     mov dx, [net_io_base]
@@ -1243,34 +1274,25 @@ ne2k_init:
     test al, 0x40
     jnz .dma_ready
     loop .dma_wait
-    jmp .failed
+    mov byte [net_init_error], 3
+    ret
 .dma_ready:
+    ; The 16-bit PROM contains 16 words; low bytes 0..5 are the MAC.
     mov dx, [net_io_base]
     add dx, 0x10
     xor ebx, ebx
 .read_prom:
-    ; The emulated RTL8029 is a 16-bit NE2000: read one PROM word
-    ; per MAC octet; the low byte contains the address octet.
     in ax, dx
-    movzx esi, bl
-    mov [net_mac + esi], al
-    inc bl
     cmp bl, 6
+    jae .skip_mac_store
+    mov [net_mac + ebx], al
+.skip_mac_store:
+    inc bl
+    cmp bl, 16
     jb .read_prom
-
-    ; Program the receive ring and station address.
+    ; Configure receive ring pages 0x46..0x7F and transmit page 0x40.
     mov dx, [net_io_base]
     mov al, 0x21
-    out dx, al
-    mov dx, [net_io_base]
-    add dx, 0x0E
-    mov al, 0x49
-    out dx, al
-    mov dx, [net_io_base]
-    add dx, 0x0C
-    xor al, al
-    out dx, al
-    inc dx
     out dx, al
     mov dx, [net_io_base]
     add dx, 0x0C
@@ -1290,7 +1312,7 @@ ne2k_init:
     out dx, al
     mov dx, [net_io_base]
     add dx, 0x03
-    mov al, 0x45
+    mov al, 0x46
     out dx, al
     mov dx, [net_io_base]
     add dx, 0x04
@@ -1304,13 +1326,12 @@ ne2k_init:
     add dx, 0x0F
     xor al, al
     out dx, al
-
-    ; Switch to page one, set PAR/CURR and clear multicast filter.
+    ; Select page one, program PAR, CURR and multicast filter.
     mov dx, [net_io_base]
     mov al, 0x61
     out dx, al
-    mov ecx, 6
     xor ebx, ebx
+    mov ecx, 6
 .set_mac:
     mov dx, [net_io_base]
     add dx, 1
@@ -1320,20 +1341,17 @@ ne2k_init:
     loop .set_mac
     mov dx, [net_io_base]
     add dx, 7
-    mov al, 0x46
+    mov al, 0x47
     out dx, al
     mov ecx, 8
-    mov ebx, 8
 .clear_mcast:
     mov dx, [net_io_base]
     add dx, 8
-    mov al, 0
+    xor al, al
     out dx, al
-    inc ebx
+    inc dx
     loop .clear_mcast
-
-    ; Start NIC with broadcast reception; keep interrupts masked until IRQ
-    ; handling is wired into the kernel's PIC/IDT.
+    ; Start NIC and accept broadcast frames. IRQs stay masked for now.
     mov dx, [net_io_base]
     mov al, 0x22
     out dx, al
@@ -1347,9 +1365,15 @@ ne2k_init:
     out dx, al
     mov byte [net_initialized], 1
     ret
-.failed:
+.bad_bar:
+    mov byte [net_init_error], 1
     ret
-
+.pci_io_disabled:
+    mov byte [net_init_error], 2
+    ret
+.bad_registers:
+    mov byte [net_init_error], 4
+    ret
 ; EAX = handler address, EBX = IDT vector.
 idt_set_gate:
     push edi
