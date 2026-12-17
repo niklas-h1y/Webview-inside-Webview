@@ -9,6 +9,8 @@ on:
       - "tools/libdom-smoke.c"
       - "tools/libcss-smoke.c"
       - "guest/netsurf_runtime.c"
+      - "guest/netsurf_engine.c"
+      - "tools/netsurf-engine-smoke.c"
       - "tests/netsurf-runtime-smoke.c"
       - ".github/workflows/netsurf-components.yml"
   workflow_dispatch:
