@@ -6,6 +6,7 @@ start:
     mov ax, cs
     mov ds, ax
     mov es, ax
+    mov ax, 0x9000
     mov ss, ax
     mov sp, 0xFFF0
 
@@ -213,7 +214,7 @@ protected_entry:
     mov fs, ax
     mov gs, ax
     mov ss, ax
-    mov esp, 0x9F000
+    mov esp, 0x000A0000
     cld
 
     ; Relocate the 512 KiB NetSurf C module from the BIOS-loaded staging
