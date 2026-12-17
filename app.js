@@ -518,8 +518,8 @@
       const contentType = readerResponse.headers.get("content-type") || "";
       // Reader may label its HTML representation as text/plain. Inspect the
       // payload itself rather than relying on its MIME type.
-      if (!/(?:<!doctype\\s+html|<html[\\s>])/i.test(source)) {
-        const preview = source.slice(0, 180).replace(/\\s+/g, " ").trim();
+      if (!/(?:<!doctype\s+html|<html[\s>])/i.test(source)) {
+        const preview = source.slice(0, 180).replace(/\s+/g, " ").trim();
         throw new Error("Reader returned no HTML document (HTTP " + readerResponse.status +
           ", content type: " + (contentType || "unknown") + "). Response starts: " + preview);
       }
