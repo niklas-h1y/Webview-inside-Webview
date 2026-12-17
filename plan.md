@@ -151,3 +151,9 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Color changes are transferred as compact style markers over the serial bridge; the guest kernel applies the palette directly while drawing glyph pixels in its VBE framebuffer.
 - The first supported CSS property is text color. Layout, font metrics, backgrounds, borders, advanced selectors, and external stylesheets are not yet fully supported.
 - The demo includes green/yellow text and a blue heading to make the color path easy to verify.
+
+
+### CSS color rendering correction
+
+- Fixed the style-marker scope so a CSS color remains active while the element's child text is rendered, then resets after the element closes.
+- Added explicit green and yellow demo paragraphs alongside the blue heading for visible verification.
