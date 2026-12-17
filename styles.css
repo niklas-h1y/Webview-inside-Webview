@@ -88,3 +88,11 @@ button:disabled{opacity:.45;cursor:wait}
 #page_link_buttons button{flex:0 0 auto;min-height:36px;padding:7px 12px;background:#203653;border-color:#365b86;color:#e5f1ff;font-size:12px;touch-action:manipulation;white-space:nowrap}
 #page_link_buttons button:active{background:#2867bd}
 @media(max-width:600px){#page_links{align-items:flex-start;flex-direction:column;gap:5px;padding:6px 8px}#page_link_buttons{width:100%}#page_link_buttons button{min-height:40px;font-size:13px}}
+
+/* Guest document paging: mobile buttons and swipe navigation. */
+#page_scroll_controls{display:flex;flex:0 0 auto;align-items:center;gap:7px}
+#page_scroll_controls[hidden]{display:none}
+#page_scroll_controls button{min-height:36px;padding:6px 11px;background:#203653;border-color:#365b86;font-size:12px;touch-action:manipulation}
+#page_scroll_controls button:disabled{opacity:.35}
+#page_scroll_position{min-width:88px;color:#aab8ca;font-size:10px;text-align:center;white-space:nowrap}
+@media(max-width:600px){#page_scroll_controls{width:100%;justify-content:space-between}#page_scroll_controls button{min-height:40px;font-size:13px}}
