@@ -29,6 +29,6 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/build-netsurf-libs.sh
-          gcc -std=c99 -O2 -Wall -Wextra -Werror \
+          gcc -m32 -std=c99 -O2 -Wall -Wextra -Werror \
             tests/netsurf-runtime-smoke.c -o /tmp/netsurf-runtime-smoke
           /tmp/netsurf-runtime-smoke
