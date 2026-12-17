@@ -35,7 +35,7 @@ printf 'WITH_EXPAT_BINDING := no\n' > "$WORK/libdom/Makefile.config.override"
 for library in libwapcaplet libparserutils libhubbub libdom libcss; do
   echo "== Building $library =="
   make -C "$WORK/$library" PREFIX="$PREFIX" \
-    OPTCFLAGS="-O2 -m32 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables" install
+    OPTCFLAGS="-O2 -DNDEBUG -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -U__OPTIMIZE__ -m32 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables" install
 done
 
 for archive in libwapcaplet.a libparserutils.a libhubbub.a libdom.a libcss.a; do
