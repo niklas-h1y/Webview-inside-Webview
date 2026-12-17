@@ -784,7 +784,8 @@ frame_next dd 0
 frame_limit dd 0
 memory_map_count dw 0
 input_length db 0
-input_buffer times 128 db 0 db 0
+input_buffer times 128 db 0
+    db 0
 
 [BITS 16]
 ; Collect up to 32 BIOS E820 memory-map entries into physical address 0x5000.
