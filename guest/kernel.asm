@@ -239,6 +239,14 @@ protected_entry:
     mov edi, 0xB8000
 
     call serial_init
+    ; First mixed-language ABI check: call freestanding i386 C at 0x16000.
+    mov eax, 0x00016000
+    call eax
+    cmp eax, 0x43505242
+    jne .c_runtime_unavailable
+    mov esi, c_runtime_ready_text
+    call puts
+.c_runtime_unavailable:
     mov esi, boot_signal
     call serial_print
 
@@ -3296,5 +3304,7 @@ serial_print:
     jmp serial_print
 .done:
     ret
+
+c_runtime_ready_text db '  C runtime: freestanding i386 module online.',10,0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
