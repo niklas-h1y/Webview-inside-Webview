@@ -68,3 +68,10 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - This only makes the virtual NIC available to the guest; it does not mean WebViewOS has a NIC driver, DHCP, IP, DNS, TCP, or HTTP yet.
 - Next: enumerate PCI devices from the guest, identify the emulated NE2000 adapter, then implement a minimal driver and packet path before adding network protocols.
 - The guest NIC and relay are separate layers: v86 transports Ethernet frames, while WebViewOS must implement the guest-side networking stack.
+
+
+### Networking driver progress
+
+- Added a guest-side NE2000/RTL8029 initialization path: enables PCI I/O decoding on the discovered device, resets the adapter, reads the PROM MAC address through remote DMA, programs the 8390 receive ring, sets the station address, and starts the receiver in broadcast-accept mode.
+- Added an `ipconfig` shell command to report the MAC address and explicitly show that IPv4 is still unconfigured.
+- The adapter's IRQ remains masked; receive interrupts, packet-ring consumption, ARP, IPv4, DHCP, DNS, TCP, and HTTP are not implemented yet. This is intentionally a staged bring-up, not a claim of internet connectivity.
