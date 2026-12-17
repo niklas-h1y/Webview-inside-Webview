@@ -955,7 +955,6 @@ gfx_put_char:
     cmp eax, [gfx_width]
     jb .done
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 8
     movzx eax, byte [browser_font_scale]
     shl eax, 3
     add [gfx_cursor_y], eax
