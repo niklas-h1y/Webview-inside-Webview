@@ -880,7 +880,7 @@ gfx_put_char:
     cmp eax, [gfx_width]
     jb .done
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 6
+    add dword [gfx_cursor_y], 5
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .done
