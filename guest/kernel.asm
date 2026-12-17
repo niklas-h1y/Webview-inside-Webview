@@ -976,9 +976,15 @@ print_hex32:
     shr eax, 28
     and eax, 0x0F
     mov al, [hex_digits+eax]
+    cmp byte [vbe_mode_active], 0
+    jne .graphics_digit
     mov ah, 0x07
     mov [edi], ax
     add edi, 2
+    jmp .digit_done
+.graphics_digit:
+    call gfx_put_char
+.digit_done:
     loop .digit
     popad
     ret
