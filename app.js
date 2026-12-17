@@ -348,7 +348,6 @@
       if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, selectedColor));
       if (tag === "BR" || tag === "HR") output.push("\n");
       if (blocks.has(tag)) output.push("\n");
-      if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, 7));
       if (tag === "LI") output.push("* ");
       if (tag === "IMG") {
         const alt = node.getAttribute("alt");
@@ -373,6 +372,7 @@
       }
       const textStart = output.length;
       for (const child of node.childNodes) visit(child);
+      if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, 7));
       if (linkIndex) output.push(" [F" + linkIndex + "]");
       if (/^H[1-6]$/.test(tag)) {
         for (let i = textStart; i < output.length; i++) output[i] = output[i].toUpperCase();
