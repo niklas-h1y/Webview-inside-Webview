@@ -1046,6 +1046,11 @@ read_key:
     mov dx, 0x3F8
     in al, dx
     sti
+    ; The host serial API sends line-feed; the shell uses carriage-return.
+    cmp al, 10
+    jne .serial_return
+    mov al, 13
+.serial_return:
     ret
 .have_key:
     movzx eax, byte [keyboard_tail]
