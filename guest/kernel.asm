@@ -530,6 +530,21 @@ protected_entry:
     mov eax, [net_tx_errors]
     call print_hex32
     call newline
+    mov esi, netstat_arp_requests
+    call puts
+    mov eax, [net_arp_requests]
+    call print_hex32
+    call newline
+    mov esi, netstat_arp_replies
+    call puts
+    mov eax, [net_arp_replies]
+    call print_hex32
+    call newline
+    mov esi, netstat_arp_invalid
+    call puts
+    mov eax, [net_arp_invalid]
+    call print_hex32
+    call newline
     jmp .next
 .arp:
     cmp byte [net_initialized], 0
@@ -902,6 +917,9 @@ netstat_ipv4 db '  IPv4 frames copied: 0x',0
 netstat_other db '  Other Ethernet frames copied: 0x',0
 netstat_tx db '  Ethernet frames transmitted: 0x',0
 netstat_tx_errors db '  Ethernet transmit errors: 0x',0
+netstat_arp_requests db '  ARP requests received: 0x',0
+netstat_arp_replies db '  ARP replies transmitted: 0x',0
+netstat_arp_invalid db '  Invalid ARP packets: 0x',0
 net_arp_sent_text db '  ARP request transmitted for test address 192.0.2.1.',10,0
 net_arp_failed_text db '  ARP request transmission failed.',10,0
 net_rx_frames dd 0
@@ -919,6 +937,11 @@ net_rx_ipv4 dd 0
 net_rx_other dd 0
 net_tx_frames dd 0
 net_tx_errors dd 0
+net_arp_requests dd 0
+net_arp_replies dd 0
+net_arp_invalid dd 0
+net_ipv4_configured db 0
+net_ipv4_address dd 0
 net_tx_buffer times 60 db 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
@@ -1404,6 +1427,7 @@ ne2k_poll_receive:
     jmp .advance_ring
 .arp_frame:
     inc dword [net_rx_arp]
+    call ne2k_process_arp
     jmp .advance_ring
 .ipv4_frame:
     inc dword [net_rx_ipv4]
@@ -1518,6 +1542,72 @@ ne2k_copy_frame:
     out dx, al
     popad
     stc
+    ret
+
+; Parse a copied Ethernet/IPv4 ARP packet. Reply only when an IPv4
+; address has been configured and the request targets that address.
+ne2k_process_arp:
+    pushad
+    cmp word [net_rx_payload_len], 42
+    jb .invalid
+    cmp word [net_rx_buffer+14], 0x0100
+    jne .invalid
+    cmp word [net_rx_buffer+16], 0x0008
+    jne .invalid
+    cmp word [net_rx_buffer+18], 0x0406
+    jne .invalid
+    mov ax, [net_rx_buffer+20]
+    cmp ax, 0x0100
+    je .request
+    cmp ax, 0x0200
+    je .reply
+    jmp .invalid
+.request:
+    inc dword [net_arp_requests]
+    cmp byte [net_ipv4_configured], 0
+    je .done
+    mov eax, [net_rx_buffer+38]
+    cmp eax, [net_ipv4_address]
+    jne .done
+    ; Ethernet destination = request sender; source = our station MAC.
+    mov esi, net_rx_buffer+22
+    mov edi, net_tx_buffer
+    mov ecx, 6
+    rep movsb
+    mov esi, net_mac
+    mov edi, net_tx_buffer+6
+    mov ecx, 6
+    rep movsb
+    mov word [net_tx_buffer+12], 0x0608
+    ; ARP reply: Ethernet/IPv4, 6-byte MACs, 4-byte IPv4 addresses.
+    mov word [net_tx_buffer+14], 0x0100
+    mov word [net_tx_buffer+16], 0x0008
+    mov word [net_tx_buffer+18], 0x0406
+    mov word [net_tx_buffer+20], 0x0200
+    mov esi, net_mac
+    mov edi, net_tx_buffer+22
+    mov ecx, 6
+    rep movsb
+    mov eax, [net_ipv4_address]
+    mov [net_tx_buffer+28], eax
+    mov esi, net_rx_buffer+22
+    mov edi, net_tx_buffer+32
+    mov ecx, 6
+    rep movsb
+    mov eax, [net_rx_buffer+28]
+    mov [net_tx_buffer+38], eax
+    call ne2k_send_frame
+    jc .done
+    inc dword [net_arp_replies]
+    jmp .done
+.reply:
+    ; Replies are counted as valid ARP input; neighbor learning follows
+    ; when the IPv4 configuration and routing table are introduced.
+    jmp .done
+.invalid:
+    inc dword [net_arp_invalid]
+.done:
+    popad
     ret
 
 ; Build and transmit a broadcast ARP request for documentation-only test
