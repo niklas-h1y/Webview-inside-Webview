@@ -500,14 +500,23 @@
       // Google does not expose its full HTML to arbitrary browser origins.
       // Jina Reader fetches the public page server-side and can return its
       // rendered DOM as HTML, which this guest's lightweight renderer parses.
-      const readerUrl = "https://r.jina.ai/?url=" + encodeURIComponent(url) + "&respondWith=html";
-      const readerResponse = await fetch(readerUrl, { mode: "cors", credentials: "omit", cache: "no-store" });
+      const readerUrl = "https://r.jina.ai/" + url;
+      const readerResponse = await fetch(readerUrl, {
+        mode: "cors",
+        credentials: "omit",
+        cache: "no-store",
+        headers: { "X-Respond-With": "html" }
+      });
       if (!readerResponse.ok) {
         throw new Error("Google blocked direct page access (" + (directError.message || "CORS") + "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
       }
       source = await readerResponse.text();
+      const contentType = readerResponse.headers.get("content-type") || "";
+      if (!contentType.toLowerCase().includes("html") || !/<html[\\s>]/i.test(source)) {
+        throw new Error("The HTML reader bridge did not return a page document (content type: " + (contentType || "unknown") + ").");
+      }
       transport = "Google HTML reader bridge";
-      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\n");
+      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\\n");
     }
     const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
