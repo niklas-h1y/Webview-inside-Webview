@@ -1177,7 +1177,7 @@ browser_tag_state db 0
 browser_tag_closing db 0
 browser_style_state db 0
 browser_text_color dd 0x00FFFFFF
-browser_color_palette dd 0x00000000, 0x00FF5555, 0x0055FF55, 0x00FFFF55, 0x005588FF, 0x00FF55FF, 0x0055FFFF, 0x00FFFFFF
+browser_color_palette dd 0x00888888, 0x00FF5555, 0x0055FF55, 0x00FFFF55, 0x005588FF, 0x00FF55FF, 0x0055FFFF, 0x00FFFFFF
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
@@ -2927,6 +2927,8 @@ browser_render_begin:
     mov dword [gfx_cursor_x], 0
     mov dword [gfx_cursor_y], 0
 .text_only:
+    mov byte [browser_style_state], 0
+    mov dword [browser_text_color], 0x00FFFFFF
     mov esi, webview_page_header
     call puts
     ret
