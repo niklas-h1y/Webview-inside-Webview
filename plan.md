@@ -106,3 +106,5 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Added the dhcp shell command, expanded ipconfig to show the lease details, and extended netstat with DHCP frame/OFFER/ACK/malformed counters.
 - Added periodic receive-ring polling while the shell is idle (PIT wakeups), so asynchronous network responses can be consumed without repeatedly running netstat.
 - The current kernel assembles within the boot image limit and the Pages build/deployment succeeded. DHCP has not yet been verified in the live guest; milestone 9 remains in progress until a real lease and subsequent end-to-end traffic are confirmed.
+
+- First live DHCP attempt booted the guest but timed out without acquiring a lease. Added an automatic failure summary to the `dhcp` command (RX frames/drops, IPv4 frames/errors, matching DHCP replies/OFFERs/invalid replies, and TX frames/errors) so the next run identifies which layer is failing. DHCP remains unverified; do not proceed to DNS/TCP/HTTP until the guest receives a lease.
