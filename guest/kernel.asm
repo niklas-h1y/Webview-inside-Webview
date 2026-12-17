@@ -276,7 +276,7 @@ protected_entry:
     dec byte [input_length]
     cmp byte [vbe_mode_active], 0
     je .backspace_text
-    cmp dword [gfx_cursor_x], 8
+    cmp dword [gfx_cursor_x], 6
     jb .shell
     sub dword [gfx_cursor_x], 6
     mov al, ' '
@@ -815,8 +815,8 @@ gfx_put_char:
     xor edx, edx
     mov ecx, 6
     div ecx
-    movzx esi, byte [ebx+eax]
-    mov [gfx_glyph_row], sil
+    mov dl, [ebx+eax]
+    mov [gfx_glyph_row], dl
     xor ecx, ecx
 .column:
     ; Map five destination columns onto the eight source-font columns.
@@ -827,11 +827,9 @@ gfx_put_char:
     div edi
     mov edx, 7
     sub edx, eax
-    mov eax, 1
-    mov cl, dl
-    shl al, cl
-    test byte [gfx_glyph_row], al
-    jz .background
+    movzx esi, byte [gfx_glyph_row]
+    bt esi, edx
+    jnc .background
     mov eax, [gfx_framebuffer]
     mov edx, ebp
     add edx, [gfx_cursor_y]
