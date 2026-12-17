@@ -1249,15 +1249,13 @@ ne2k_init:
     add dx, 0x10
     xor ebx, ebx
 .read_prom:
-    in al, dx
-    test bl, 1
-    jnz .skip_mac_byte
+    ; The emulated RTL8029 is a 16-bit NE2000: read one PROM word
+    ; per MAC octet; the low byte contains the address octet.
+    in ax, dx
     movzx esi, bl
-    shr esi, 1
     mov [net_mac + esi], al
-.skip_mac_byte:
     inc bl
-    cmp bl, 12
+    cmp bl, 6
     jb .read_prom
 
     ; Program the receive ring and station address.
