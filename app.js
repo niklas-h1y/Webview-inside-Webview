@@ -289,7 +289,7 @@
     });
     panel.hidden = activePageLinks.length === 0 && !activePageText;
     $("page_scroll_controls").hidden = !activePageText;
-    $("page_scroll_position").textContent = activePageText ? `Lines ${pageLineOffset + 1}–${Math.min(pageLineOffset + PAGE_WINDOW_LINES, activePageText.split("\n").length)} of ${activePageText.split("\\n").length}` : "";
+    $("page_scroll_position").textContent = activePageText ? `Lines ${pageLineOffset + 1}–${Math.min(pageLineOffset + PAGE_WINDOW_LINES, activePageText.split("\n").length)} of ${activePageText.split("\n").length}` : "";
     $("page_scroll_up").disabled = pageLineOffset <= 0;
     $("page_scroll_down").disabled = !activePageText || pageLineOffset + PAGE_WINDOW_LINES >= activePageText.split("\\n").length;
   }
@@ -460,10 +460,10 @@
     }
   }
 
-  function moveGuestPageWindow(direction) {
+  function moveGuestPageWindow(direction, step = 12) {
     if (!activePageText) return;
     const total = activePageText.split("\n").length;
-    const next = Math.max(0, Math.min(Math.max(0, total - PAGE_WINDOW_LINES), pageLineOffset + direction * 12));
+    const next = Math.max(0, Math.min(Math.max(0, total - PAGE_WINDOW_LINES), pageLineOffset + direction * step));
     if (next === pageLineOffset) return;
     pageLineOffset = next;
     renderPageLinks();
@@ -889,6 +889,45 @@
   $("toolbar").addEventListener("click", () => {
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   });
+  // Arrow keys scroll the currently loaded guest document without sending
+  // those keys into the emulated keyboard. PageUp/PageDown move a larger step.
+  window.addEventListener("keydown", (event) => {
+    if (!activePageText || !osBooted || event.altKey || event.ctrlKey || event.metaKey) return;
+    const target = event.target;
+    if (target && target.closest && target.closest("input, textarea, select, button, [contenteditable=true]")) return;
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      moveGuestPageWindow(-1, 3);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      moveGuestPageWindow(1, 3);
+    } else if (event.key === "PageUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      moveGuestPageWindow(-1, 18);
+    } else if (event.key === "PageDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      moveGuestPageWindow(1, 18);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      event.stopPropagation();
+      pageLineOffset = 0;
+      const sequence = ++pageLoadSequence;
+      renderPageLinks();
+      renderGuestPageWindow(sequence).catch((error) => appendSerial("[WebViewOS] Page scroll error: " + (error.message || String(error)) + "\\n"));
+    } else if (event.key === "End") {
+      event.preventDefault();
+      event.stopPropagation();
+      pageLineOffset = Math.max(0, activePageText.split("\\n").length - PAGE_WINDOW_LINES);
+      const sequence = ++pageLoadSequence;
+      renderPageLinks();
+      renderGuestPageWindow(sequence).catch((error) => appendSerial("[WebViewOS] Page scroll error: " + (error.message || String(error)) + "\\n"));
+    }
+  }, true);
+
   // Link references are rendered inside the guest page as [F1]...[F9].
   // Capture these function keys before v86 so they navigate through the host fetch bridge.
   window.addEventListener("keydown", (event) => {
