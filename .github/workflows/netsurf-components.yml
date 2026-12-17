@@ -1,0 +1,24 @@
+name: Build NetSurf browser components
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/build-netsurf-libs.sh"
+      - ".github/workflows/netsurf-components.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-netsurf-components:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git pkg-config python3 perl
+      - name: Build upstream HTML5 parser and CSS engine libraries
+        run: bash tools/build-netsurf-libs.sh
