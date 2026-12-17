@@ -11,7 +11,7 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
 - [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
 - [x] **7. Storage and filesystems** — implement a read-only in-memory VFS catalogue with path-aware file lookup, ls, and cat; verify both built-in files from the live graphics shell.
-- [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser.
+- [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser. (In progress)
 - [ ] **9. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
 - [ ] **10. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
 
@@ -60,3 +60,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - The guest image is built and deployed by GitHub Actions.
 - GitHub Pages hosts only static assets; runtime networking and browser capabilities must work within that constraint.
 - A milestone is marked complete only after the build/deploy pipeline succeeds and the behavior is verified.
+
+
+## Milestone 8 implementation (in progress)
+
+- Updated the embedded v86 configuration to explicitly expose an emulated NE2000-compatible PCI network adapter and use the configured secure WebSocket relay backend.
+- This only makes the virtual NIC available to the guest; it does not mean WebViewOS has a NIC driver, DHCP, IP, DNS, TCP, or HTTP yet.
+- Next: enumerate PCI devices from the guest, identify the emulated NE2000 adapter, then implement a minimal driver and packet path before adding network protocols.
+- The guest NIC and relay are separate layers: v86 transports Ethernet frames, while WebViewOS must implement the guest-side networking stack.
