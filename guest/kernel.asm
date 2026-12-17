@@ -1762,6 +1762,7 @@ ne2k_process_dhcp:
     mov ax, [esi+32]
     cmp ax, [net_mac+4]
     jne .done
+    inc dword [net_dhcp_frames]
     cmp dword [esi+236], 0x63538263
     jne .invalid
     mov eax, [esi+16]
@@ -1905,7 +1906,7 @@ ne2k_dhcp_send:
     mov byte [net_tx_buffer+44], 6
     mov eax, [net_dhcp_xid]
     mov [net_tx_buffer+46], eax
-    mov word [net_tx_buffer+50], 0x0080
+    mov word [net_tx_buffer+52], 0x0080
     mov esi, net_mac
     mov edi, net_tx_buffer+70
     mov ecx, 6
