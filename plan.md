@@ -97,3 +97,5 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 
 - Follow-up: confirmed the guest's NE2000 transmit-completion counter increments by exactly one for one `arp` diagnostic command, with no transmit error reported. This verifies NIC-side frame transmission, not remote delivery.
 - Added initial ARP packet validation and request/reply accounting to the receive path. Valid ARP requests are now answered when their target IPv4 address matches the guest's configured address; the guest currently has no configured IPv4 address, so this reply path remains dormant until DHCP assigns one. `netstat` exposes ARP request, reply, and malformed-packet counters. Build and live receive/reply verification are pending.
+
+- Follow-up: changed the polled receive routine to drain up to 16 queued frames per invocation instead of only one. This bounded batch improves burst handling for multi-packet exchanges (such as DHCP) while ensuring a continuous stream cannot monopolize the shell. Build verification is running; live receive traffic is not yet demonstrated.
