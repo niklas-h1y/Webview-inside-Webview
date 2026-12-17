@@ -11,8 +11,8 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
 - [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
 - [x] **7. Storage and filesystems** — implement a read-only in-memory VFS catalogue with path-aware file lookup, ls, and cat; verify both built-in files from the live graphics shell.
-- [x] **8. Network interface bring-up** — detect and initialize v86's emulated NE2000 adapter, read its MAC address, and configure its receive ring.
-- [ ] **9. Network protocols** — implement packet reception, ARP, IPv4, DHCP, DNS, TCP, and HTTP so the guest can exchange web traffic.
+- [x] **8. Network interface bring-up** — detect and initialize v86's emulated NE2000 adapter, read its MAC address, and configure its receive ring (guest-verified: `net` reports successful initialization).
+- [ ] **9. Network protocols** *(in progress)* — implement packet reception, ARP, IPv4, DHCP, DNS, TCP, and HTTP so the guest can exchange web traffic.
 - [ ] **10. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
 - [ ] **11. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
 
@@ -69,9 +69,14 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Added PCI enumeration for the emulated Realtek-compatible adapter, enabled PCI I/O decoding, reset the NIC, read its PROM MAC address, configured the receive ring and station address, and started the receiver.
 - Added `net` diagnostics and `ipconfig` output.
 - Fixed the remote-DMA timeout by matching the actual v86 NE2000 implementation: v86 raises the remote-DMA-complete (RDC) status only after the guest drains the data port for the programmed byte count. The driver previously waited for RDC before reading the PROM, so it deadlocked on every initialization. It now reads all 16 PROM words first and polls RDC afterward.
-- The implementation is built and deployed by the Pages workflow. Runtime confirmation of successful initialization is still pending the next guest run; the next step is protocol implementation, not a claim that internet access already works.
+- The implementation is built and deployed by the Pages workflow. Guest verification now confirms `NE2000 initialized; receive ring configured.` The network interface milestone is complete; internet connectivity is not yet available because packet processing and higher-level protocols remain to be implemented.
 
-## Milestone 9 scope — network protocols (not yet implemented)
+## Milestone 9 implementation (in progress)
+
+- Begin with receive-ring polling and Ethernet frame handling, then build ARP and IPv4 on top of the verified NE2000 interface.
+- Keep DHCP, DNS, TCP, and HTTP as subsequent layers; do not report internet connectivity until end-to-end guest tests pass.
+
+## Milestone 9 scope
 
 - Consume received Ethernet frames from the NIC ring and add the required interrupt/polling path.
 - Implement ARP, IPv4, DHCP, DNS, TCP, and HTTP incrementally.
