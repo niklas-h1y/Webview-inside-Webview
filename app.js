@@ -468,12 +468,27 @@
     const sequence = virtualKeySequences[key.dataset.vkey];
     if (sequence) emulator.keyboard_send_scancodes(sequence);
   });
-  $("keyboard_send").addEventListener("click", () => {
+  $("keyboard_send").addEventListener("click", async () => {
     if (!emulator || !vmStarted) return;
     const input = $("guest_text");
-    if (input.value) emulator.keyboard_send_text(input.value);
-    input.value = "";
-    input.blur();
+    const send = $("keyboard_send");
+    const value = input.value.slice(0, 127);
+    if (!value) return;
+    send.disabled = true;
+    input.disabled = true;
+    try {
+      // Pace mobile text in short bursts so the guest IRQ keyboard queue
+      // can drain between bursts instead of dropping characters.
+      for (let offset = 0; offset < value.length; offset += 6) {
+        emulator.keyboard_send_text(value.slice(offset, offset + 6));
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      }
+    } finally {
+      input.value = "";
+      input.disabled = false;
+      send.disabled = false;
+      input.blur();
+    }
   });
   $("guest_text").addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
