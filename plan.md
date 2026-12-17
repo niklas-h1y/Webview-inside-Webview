@@ -233,37 +233,37 @@ A milestone is complete only after the guest actually renders or interacts with 
 - The immediate next engineering task is the C toolchain proof-of-concept. Do not expand the text adapter with more cosmetic rules as a substitute for the engine work.
 - The first native-engine acceptance test should be a locally bundled, deterministic HTML page rendered in the guest framebuffer with real element layout (heading, paragraph, link, colored block, and image placeholder). Once that works, move to a simple externally loaded page.
 
-## Current implementation: first freestanding C module (in progress)
+## Current implementation: guest HTML5 DOM renderer (integration stage)
 
-- Added `guest/kernel.c` with a minimal freestanding i386 function that has no libc, runtime, global-data, or external-symbol dependencies.
-- Updated the GitHub Actions toolchain to compile the C source with GCC's 32-bit i386 target and emit a raw binary module with GNU ld.
-- Reserved a fixed 24 KiB region for the existing NASM kernel and linked the C module at physical address `0x16000`; the protected-mode kernel calls it using the i386 cdecl-compatible stack convention and checks a return signature before printing a boot message.
-- Extended the floppy boot-sector reads to load 32 KiB so the C module is present in guest memory after the NASM region.
-- The six-byte C function was independently compiled and inspected locally; its machine code returns the expected `0x43505242` signature. This validates the tiny module's generated code, not yet its execution inside v86.
-- **Status:** the expanded freestanding C module, compact fixed-address linker layout, bootloader image, and GitHub Pages deployment all completed successfully in GitHub Actions (run 273). The guest has not yet been visually tested after these changes.
-- Added a first C-side HTML tokenizer smoke test, exposed through the guest shell command `cweb`. It recognizes a deliberately small subset of headings, paragraphs, list items, line breaks, and a few HTML entities, then streams text and existing style markers through a NASM callback into the actual guest framebuffer. The C dispatcher is explicitly linked at physical address `0x16000`, which the kernel calls using cdecl. This is a bring-up parser only, not an HTML5 engine.
-- Added strict C compiler warnings and a link-time check that the C object has no undefined external symbols. The parser demo is not considered guest-verified until it is exercised in v86.
+- The existing NASM kernel remains the boot and hardware layer; the C engine is linked as a separate freestanding i386 module.
+- `guest/netsurf_engine.c` uses NetSurf's Hubbub HTML5 parser and LibDOM to construct and walk a real DOM tree. The `cweb` guest command now renders text from that DOM rather than using the former hand-written tag tokenizer.
+- The guest renderer handles basic block separation, heading styles, lists, emphasis, links, line breaks, horizontal rules, and image placeholders. It is still a text-oriented framebuffer renderer, not yet browser-equivalent HTML/CSS layout.
+- The HTML5 parser decodes character references and applies HTML parser tree-building behavior. The renderer suppresses head/style/script content and collapses ordinary whitespace.
+- The module is linked at physical `0x00100000`. The 506,688-byte binary is padded to a 512 KiB relocation slot, copied from the BIOS staging area before paging setup, and its BSS is explicitly zeroed by the C entry point.
+- The boot sector now reads 1,072 floppy sectors for the larger image. Real-mode and protected-mode stacks were moved clear of the staging buffer; the existing first-4-MiB identity map covers the relocated engine and its current 1 MiB heap.
+- **Status:** the complete guest engine module, boot sector, kernel image, ISO, and GitHub Pages deployment all built successfully in GitHub Actions (run `50159799169`). The new `cweb` path still needs one live v86/device boot test.
 
-## Browser engine research notes
+## Browser engine integration next steps
 
-- NetSurf is a promising C-based candidate because its project includes HTML5 parsing (Hubbub), CSS parsing/selection (LibCSS), DOM (LibDOM), image decoders, and a framebuffer frontend. Its JavaScript integration uses Duktape with generated DOM/CSS bindings.
-- NetSurf's framebuffer frontend is designed to avoid a desktop GUI toolkit, but that does not make the complete browser drop-in freestanding: the core and frontend have platform, filesystem, font, networking, timer, and allocation dependencies that must be audited and ported.
-- The immediate engine spike should build and test isolated parser/layout components first, then measure the dependency and runtime cost before attempting a full browser port. A framebuffer front end is useful architectural evidence, not proof that the complete engine can run in the current kernel.
-
-
-## Freestanding C runtime and heap foundation (implemented; guest verification pending)
-
-- Added a shared C API header at `guest/include/webviewos.h` and compact linker script `guest/kernel.ld` that guarantees `c_kernel_entry` is the first code at `0x16000`.
-- Added freestanding `c_memset`, `c_memcpy`, and `c_strlen` routines plus an 8-byte-aligned bump allocator (`c_malloc`) and reset operation (`c_heap_reset`).
-- Reserved physical memory `0x00200000..0x002FFFFF` as a 1 MiB temporary C heap; moved the frame allocator start to `0x00300000` so the regions do not overlap.
-- The C HTML smoke-test now copies its source into the guest heap before parsing, exercising the C memory and allocation layer.
-- This is a temporary arena allocator for parser bring-up, not a general-purpose malloc/free implementation. A reclaiming allocator and broader virtual-memory mapping remain future work.
+- NetSurf's C components are now built as 32-bit i386 static libraries, and Hubbub + LibDOM are linked into the guest. LibCSS is also built and its stylesheet parser is tested, but CSS selection is not yet connected to DOM nodes in the guest.
+- Next: implement LibCSS's selection-handler callbacks for LibDOM nodes, load a small user-agent stylesheet and inline/style-element CSS, then apply computed colors, font sizes, display roles, and margins during rendering.
+- After style selection, build a real block/inline layout pass with measured text runs and line wrapping. Then integrate image decoding and hit-testing before attempting JavaScript and general-purpose networking.
+- The guest renderer is currently DOM-backed text output with a small set of style markers. It is **not** yet equivalent to a phone browser and does not yet render full CSS boxes, actual images, or page scripts.
 
 
-## NetSurf native engine component bring-up (in progress)
+## Freestanding C runtime and heap foundation
 
-- Added a reproducible GitHub Actions build for NetSurf's upstream `libwapcaplet`, `libparserutils`, `libhubbub`, `libdom`, and `libcss` components, with 32-bit i386 static archives built using the guest architecture's compiler mode.
-- Added `tools/hubbub-smoke.c`, `tools/libdom-smoke.c`, and `tools/libcss-smoke.c`, all compiled and run as 32-bit executables against the built libraries. CI verified Hubbub tokenization and entity decoding, LibDOM construction and traversal of an HTML document tree, and LibCSS parsing of a stylesheet containing colors, font sizes, margins, padding, and borders.
-- The first build exposed a missing `gperf` generator dependency; it was added. The i386 build then exposed missing 32-bit libc development headers; `gcc-multilib` and `libc6-dev-i386` were added. The subsequent i386 parser/CSS build and smoke test passed.
-- The upstream libraries are currently build artifacts in CI only. They are **not yet linked into the guest kernel** and the guest still uses its small tokenizer. Next work is to connect LibCSS style selection to LibDOM nodes, implement layout/painting, audit the libraries' runtime dependencies, and port the required memory/runtime interfaces into the guest.
-- This is a staged engine integration, not yet a browser replacement. The existing browser UI and current guest renderer remain intact while the native engine is developed.
+- `guest/netsurf_runtime.c` provides a freestanding allocator (`malloc/free/calloc/realloc`), memory/string routines, binary search, integer parsing, basic `snprintf` formatting, and the compiler-runtime dependency is supplied by `libgcc`.
+- The heap is an 8-byte-aligned first-fit allocator with block splitting and adjacent-free-block coalescing. It is reset between guest HTML renders.
+- The current guest heap is still 1 MiB at `0x00200000..0x002FFFFF`; the frame allocator begins at `0x00300000`. This is sufficient for the small bundled HTML test, not yet for arbitrary large websites.
+- `tests/netsurf-runtime-smoke.c` exercises allocation, coalescing, calloc/realloc, memory/string operations, integer conversion, and formatting in the 32-bit address model.
+
+
+## NetSurf native engine integration (parser and DOM linked; CSS/layout pending)
+
+- GitHub Actions builds NetSurf's `libwapcaplet`, `libparserutils`, `libhubbub`, `libdom`, and `libcss` as 32-bit i386 static archives.
+- CI tests the upstream parser, DOM tree builder/traversal, CSS stylesheet parser, guest DOM renderer, and freestanding runtime. A whole-archive link test verifies that the upstream components can link against the guest runtime without the host C library.
+- `guest/netsurf_engine.c` is now part of the actual guest module and uses Hubbub + LibDOM to parse HTML5 and walk the resulting DOM. `guest/kernel.c` calls it for `cweb`; the old hand-written HTML subset tokenizer has been removed from the guest path.
+- LibCSS is built and its parser is tested, but its selector engine is not yet linked into the guest. There is no full CSS cascade, box layout, image decoder, JavaScript engine, or general web networking in the guest yet.
+- The guest module is freestanding i386 and links against the custom runtime plus `libgcc`. CI measured the current raw module at 506,688 bytes and verifies the fixed 512 KiB relocation slot.
+- **Status:** the NetSurf parser/DOM guest module and expanded boot image compiled successfully; the Pages deployment completed. The next acceptance test is to boot the live image and run `cweb` on the device.
