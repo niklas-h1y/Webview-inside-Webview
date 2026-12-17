@@ -81,6 +81,7 @@ jobs:
           set -euo pipefail
           test -s index.html
           test -s app.js
+          test -s browser-demo.html
           test -s guest/boot.asm
           test -s guest/kernel.asm
           test -s iso/linux.iso
