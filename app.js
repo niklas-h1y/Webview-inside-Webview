@@ -484,6 +484,48 @@
     });
   }
 
+  function markdownReaderResponseToHtml(markdown, baseUrl) {
+    const escapeHtml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const lines = markdown.replace(/\r/g, "").split("\n");
+    const contentStart = lines.findIndex((line) => /^Markdown Content:\s*/i.test(line));
+    const bodyLines = contentStart >= 0 ? lines.slice(contentStart + 1) : lines.filter((line) => !/^(Title|URL Source|Published Time):/i.test(line));
+    const out = [];
+    let paragraph = [];
+    let inList = false;
+    const flushParagraph = () => {
+      if (!paragraph.length) return;
+      const text = paragraph.join(" ").trim();
+      if (text) out.push("<p>" + escapeHtml(text) + "</p>");
+      paragraph = [];
+    };
+    for (const raw of bodyLines) {
+      const line = raw.trim();
+      if (!line) {
+        flushParagraph();
+        if (inList) { out.push("</ul>"); inList = false; }
+        continue;
+      }
+      const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+      const item = /^(?:[-*+]\s+|\d+\.\s+)(.+)$/.exec(line);
+      if (heading) {
+        flushParagraph();
+        if (inList) { out.push("</ul>"); inList = false; }
+        const level = heading[1].length;
+        out.push("<h" + level + ">" + escapeHtml(heading[2]) + "</h" + level + ">");
+      } else if (item) {
+        flushParagraph();
+        if (!inList) { out.push("<ul>"); inList = true; }
+        out.push("<li>" + escapeHtml(item[1]) + "</li>");
+      } else {
+        if (inList) { out.push("</ul>"); inList = false; }
+        paragraph.push(line);
+      }
+    }
+    flushParagraph();
+    if (inList) out.push("</ul>");
+    return '<!doctype html><html><head><base href="' + escapeHtml(baseUrl) + '"></head><body>' + out.join("\n") + '</body></html>';
+  }
+
   async function loadGuestPage(url) {
     const sequence = ++pageLoadSequence;
     setStatus("Loading page", "loading");
@@ -498,32 +540,58 @@
       // Most public sites do not grant CORS access to a GitHub Pages origin.
       // Reader fetches the destination server-side and returns its page DOM.
       // Use this for any public HTTP(S) destination, not just Google.
-      const readerUrl = "https://r.jina.ai/" + url + (url.includes("?") ? "&" : "?") + "respondWith=html";
+      // Keep the destination URL in the path. Request raw DOM through the
+      // documented X-Respond-With header; never append this option to the
+      // destination URL, where it would become that site's query string.
+      const readerUrl = "https://r.jina.ai/" + url;
       let readerResponse;
+      let requestedHtml = true;
       try {
         readerResponse = await fetch(readerUrl, {
-          mode: "cors",
-          credentials: "omit",
-          cache: "no-store"
+          mode: "cors", credentials: "omit", cache: "no-store",
+          headers: { "X-Respond-With": "html" }
         });
       } catch (readerError) {
-        throw new Error("Direct page access failed (" + (directError.message || "CORS") +
-          "); the HTML reader bridge could not be reached (" + (readerError.message || "network error") + ").");
+        requestedHtml = false;
+        try {
+          readerResponse = await fetch(readerUrl, {
+            mode: "cors", credentials: "omit", cache: "no-store"
+          });
+        } catch (fallbackError) {
+          throw new Error("Direct page access failed (" + (directError.message || "CORS") +
+            "); Reader HTML request failed (" + (readerError.message || "CORS preflight") +
+            ") and text fallback failed (" + (fallbackError.message || "network error") + ").");
+        }
       }
       if (!readerResponse.ok) {
         throw new Error("Direct page access failed (" + (directError.message || "CORS") +
-          "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
+          "); Reader returned HTTP " + readerResponse.status + ".");
       }
       source = await readerResponse.text();
       const contentType = readerResponse.headers.get("content-type") || "";
-      // Reader may label its HTML representation as text/plain. Inspect the
-      // payload itself rather than relying on its MIME type.
       if (!/(?:<!doctype\s+html|<html[\s>])/i.test(source)) {
-        const preview = source.slice(0, 180).replace(/\s+/g, " ").trim();
-        throw new Error("Reader returned no HTML document (HTTP " + readerResponse.status +
-          ", content type: " + (contentType || "unknown") + "). Response starts: " + preview);
+        if (requestedHtml) {
+          const fallbackResponse = await fetch(readerUrl, {
+            mode: "cors", credentials: "omit", cache: "no-store"
+          });
+          if (!fallbackResponse.ok) {
+            throw new Error("Reader returned no HTML and text fallback returned HTTP " + fallbackResponse.status + ".");
+          }
+          source = await fallbackResponse.text();
+        }
+        source = markdownReaderResponseToHtml(source, url);
+        if (!/<html[\s>]/i.test(source)) {
+          const preview = source.slice(0, 180).replace(/\s+/g, " ").trim();
+          throw new Error("Reader returned no usable page content (content type: " +
+            (contentType || "unknown") + "). Response starts: " + preview);
+        }
+        transport = "HTML reader text fallback";
+      } else {
+        transport = "HTML reader bridge";
       }
-      transport = "HTML reader bridge";
+      appendSerial("[WebViewOS] External page retrieved through " + transport +
+        "; page scripts are not executed by the guest renderer.\n");
+
       appendSerial("[WebViewOS] External HTML retrieved through the reader bridge; page scripts are not executed by the guest renderer.\\n");
     }
     const document = extractGuestDocument(source, url);
