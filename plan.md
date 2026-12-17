@@ -74,6 +74,7 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 ## Milestone 9 implementation (in progress)
 
 - Added a polled NE2000 receive-ring reader. It checks CURR/BNRY, fetches the four-byte packet header with remote DMA, waits for RDC only after draining the programmed transfer, validates the receive status/next-page/length fields, and advances BNRY with ring wrap handling.
+- Corrected the remote-DMA start-address register order for packet-header reads: RSAR0 receives the low address byte (zero at a page boundary) and RSAR1 receives the ring page. This was cross-checked against the v86 NE2000 register implementation; the initial sequence had these two bytes reversed.
 - Added the `netstat` shell command to poll one queued receive header and report accepted and invalid packet-header counters. This is an initial receive-path diagnostic; payload copying, Ethernet protocol dispatch, and guest-side verification are still pending.
 - Polling is used before enabling the NIC's PCI IRQ line, keeping the first receive implementation independent of IRQ10/PIC cascade handling.
 - Next: safely copy complete Ethernet frames from the ring, inspect Ethernet headers, then implement ARP and IPv4. Keep DHCP, DNS, TCP, and HTTP as subsequent layers; do not report internet connectivity until end-to-end guest tests pass.
