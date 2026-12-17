@@ -313,7 +313,7 @@
     const size = value.toLowerCase().trim();
     if (/^(large|larger|x-large|xx-large)$/.test(size)) return 2;
     if (/^(small|smaller|x-small|xx-small)$/.test(size)) return 1;
-    const match = size.match(/^([0-9]*\\.?[0-9]+)(px|pt|em|rem|%)?$/);
+    const match = size.match(/^([0-9]*\.?[0-9]+)(px|pt|em|rem|%)?$/);
     if (!match) return null;
     const amount = Number(match[1]);
     const unit = match[2] || "px";
