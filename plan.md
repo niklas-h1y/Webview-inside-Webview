@@ -230,8 +230,8 @@ A milestone is complete only after the guest actually renders or interacts with 
 - The guest renderer supports bitmap text, a small color/background/font-size subset, automatic framebuffer scrolling, and basic extracted-link navigation. This is a useful prototype and should remain available while the native engine is developed.
 - The current bridge is **not** a full browser: it does not provide normal CSS layout, reliable images, page JavaScript, standards-compliant form controls, or general-purpose native website interaction. Reader/host-fetch fallbacks are workarounds for some CORS cases, not a substitute for guest networking.
 - The PS/2 mouse input path has been added but still needs live verification and subsequent cursor/hit-testing work. Do not mark mouse-driven webpage interaction complete until a guest click activates a rendered link or control.
-- The immediate next engineering task is the C toolchain proof-of-concept. Do not expand the text adapter with more cosmetic rules as a substitute for the engine work.
-- The first native-engine acceptance test should be a locally bundled, deterministic HTML page rendered in the guest framebuffer with real element layout (heading, paragraph, link, colored block, and image placeholder). Once that works, move to a simple externally loaded page.
+- The C toolchain and initial guest HTML5 parser/DOM integration are now complete. The next engineering task is to connect LibCSS selection and computed styles to the DOM renderer, then replace text-only output with box layout.
+- The current acceptance test is a locally bundled HTML5 page that exercises headings, paragraphs, lists, links, emphasis, entities, and an image placeholder. First verify that this parser/DOM path boots and runs on-device; the next acceptance test should add real CSS-driven layout before moving to external pages.
 
 ## Current implementation: guest HTML5 DOM renderer (integration stage)
 
