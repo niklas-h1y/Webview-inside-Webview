@@ -512,11 +512,11 @@
       }
       source = await readerResponse.text();
       const contentType = readerResponse.headers.get("content-type") || "";
-      if (!contentType.toLowerCase().includes("html") || !/<html[\\s>]/i.test(source)) {
+      if (!contentType.toLowerCase().includes("html") || !/<html[\s>]/i.test(source)) {
         throw new Error("The HTML reader bridge did not return a page document (content type: " + (contentType || "unknown") + ").");
       }
       transport = "Google HTML reader bridge";
-      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\\n");
+      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\n");
     }
     const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
