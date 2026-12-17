@@ -451,14 +451,15 @@ protected_entry:
     call puts
     mov esi, ipconfig_mac
     call puts
-    mov ecx, 6
+    xor ecx, ecx
 .mac_loop:
-    movzx eax, byte [net_mac + ecx - 1]
+    movzx eax, byte [net_mac + ecx]
     push ecx
     call print_hex8
     pop ecx
-    dec ecx
-    jz .mac_done
+    inc ecx
+    cmp ecx, 6
+    je .mac_done
     mov al, ':'
     call console_putc
     jmp .mac_loop
@@ -1247,9 +1248,9 @@ ne2k_init:
     in al, dx
     test bl, 1
     jnz .skip_mac_byte
-    movzx edi, bl
-    shr edi, 1
-    mov [net_mac + edi], al
+    movzx esi, bl
+    shr esi, 1
+    mov [net_mac + esi], al
 .skip_mac_byte:
     inc bl
     cmp bl, 12
