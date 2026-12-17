@@ -578,6 +578,9 @@
     config.screen_container = $("screen_container");
     // Register listeners before starting the CPU so startup errors are visible.
     emulator = new V86Constructor(config);
+    // Route browser pointer movement and button events into v86's emulated
+    // 8042 auxiliary port so the guest receives real PS/2 mouse packets.
+    if (typeof emulator.mouse_set_enabled === "function") emulator.mouse_set_enabled(true);
 
     emulator.add_listener("download-progress", (event) => {
       if (event && Number.isFinite(event.loaded) && Number.isFinite(event.total) && event.total > 0) {
