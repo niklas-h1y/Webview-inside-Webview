@@ -43,6 +43,9 @@
   let guestBrowserMode = false;
   let pageLoadSequence = 0;
   let activePageLinks = [];
+  let activePageText = "";
+  let pageLineOffset = 0;
+  const PAGE_WINDOW_LINES = 24;
   const addressHistory = [];
   let historyIndex = -1;
 
@@ -284,7 +287,11 @@
       button.addEventListener("click", () => navigate(link.url));
       container.appendChild(button);
     });
-    panel.hidden = activePageLinks.length === 0;
+    panel.hidden = activePageLinks.length === 0 && !activePageText;
+    $("page_scroll_controls").hidden = !activePageText;
+    $("page_scroll_position").textContent = activePageText ? `Lines ${pageLineOffset + 1}–${Math.min(pageLineOffset + PAGE_WINDOW_LINES, activePageText.split("\\n").length)} of ${activePageText.split("\\n").length}` : "";
+    $("page_scroll_up").disabled = pageLineOffset <= 0;
+    $("page_scroll_down").disabled = !activePageText || pageLineOffset + PAGE_WINDOW_LINES >= activePageText.split("\\n").length;
   }
 
   function cssColorIndex(value) {
@@ -441,6 +448,31 @@
     }
   }
 
+  async function renderGuestPageWindow(sequence = pageLoadSequence) {
+    if (!activePageText || sequence !== pageLoadSequence) return;
+    const lines = activePageText.split("\n");
+    const windowText = lines.slice(pageLineOffset, pageLineOffset + PAGE_WINDOW_LINES).join("\n");
+    setStatus("Rendering page", "loading");
+    await sendGuestPage(windowText, sequence);
+    if (sequence === pageLoadSequence) {
+      setStatus("Ready", "ready");
+      renderPageLinks();
+    }
+  }
+
+  function moveGuestPageWindow(direction) {
+    if (!activePageText) return;
+    const total = activePageText.split("\n").length;
+    const next = Math.max(0, Math.min(Math.max(0, total - PAGE_WINDOW_LINES), pageLineOffset + direction * 12));
+    if (next === pageLineOffset) return;
+    pageLineOffset = next;
+    renderPageLinks();
+    renderGuestPageWindow().catch((error) => {
+      setStatus("Scroll failed", "error");
+      appendSerial("[WebViewOS] Page scroll error: " + (error.message || String(error)) + "\n");
+    });
+  }
+
   async function loadGuestPage(url) {
     const sequence = ++pageLoadSequence;
     setStatus("Loading page", "loading");
@@ -452,8 +484,10 @@
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
     activePageLinks = document.links;
+    activePageText = document.text;
+    pageLineOffset = 0;
     renderPageLinks();
-    await sendGuestPage(document.text, sequence);
+    await renderGuestPageWindow(sequence);
     appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
   }
 
@@ -465,6 +499,8 @@
     }
     $("address").value = normalized;
     activePageLinks = [];
+    activePageText = "";
+    pageLineOffset = 0;
     renderPageLinks();
     if (addHistory) {
       addressHistory.splice(historyIndex + 1);
@@ -729,7 +765,23 @@
       $("keyboard_send").click();
     }
   });
-  $("serial_close").addEventListener("click", () => toggleSerial(false));
+  $("page_scroll_up").addEventListener("click", () => moveGuestPageWindow(-1));
+  $("page_scroll_down").addEventListener("click", () => moveGuestPageWindow(1));
+  // A vertical swipe on the guest display moves through the retained page text.
+  let guestSwipeStartY = null;
+  $("screen_container").addEventListener("pointerdown", (event) => {
+    if (!activePageText || event.target.closest("button, input, form")) return;
+    guestSwipeStartY = event.clientY;
+  });
+  $("screen_container").addEventListener("pointerup", (event) => {
+    if (guestSwipeStartY === null) return;
+    const delta = event.clientY - guestSwipeStartY;
+    guestSwipeStartY = null;
+    if (Math.abs(delta) < 35) return;
+    moveGuestPageWindow(delta > 0 ? -1 : 1);
+  });
+  $("screen_container").addEventListener("pointercancel", () => { guestSwipeStartY = null; });
+    $("serial_close").addEventListener("click", () => toggleSerial(false));
   $("clear_serial").addEventListener("click", () => {
     serialBuffer = "";
     diagnosticEntries.length = 0;
