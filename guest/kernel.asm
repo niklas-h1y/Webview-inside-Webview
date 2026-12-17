@@ -278,10 +278,10 @@ protected_entry:
     je .backspace_text
     cmp dword [gfx_cursor_x], 8
     jb .shell
-    sub dword [gfx_cursor_x], 8
+    sub dword [gfx_cursor_x], 6
     mov al, ' '
     call gfx_put_char
-    sub dword [gfx_cursor_x], 8
+    sub dword [gfx_cursor_x], 6
     jmp .shell
 .backspace_text:
     sub edi, 2
@@ -778,7 +778,7 @@ newline:
     cmp byte [vbe_mode_active], 0
     je .text_newline
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 8
+    add dword [gfx_cursor_y], 6
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .newline_done
@@ -798,7 +798,9 @@ newline:
     mov edi, eax
     ret
 
-; Draw an 8x8 BIOS-font character in white on a black background.
+; Draw a compact 5x6 character sampled from the BIOS 8x8 font.
+; This reduces the text cell to about two-thirds its former size (~1.5x more
+; lines and columns) while retaining the original BIOS glyph shapes.
 ; AL contains the character. Coordinates and framebuffer geometry are pixels.
 gfx_put_char:
     pushad
@@ -807,10 +809,29 @@ gfx_put_char:
     add ebx, 0x7000
     xor ebp, ebp
 .row:
-    mov dl, [ebx+ebp]
-    mov [gfx_glyph_row], dl
+    ; Map six destination rows onto the eight source-font rows.
+    mov eax, ebp
+    imul eax, 8
+    xor edx, edx
+    mov ecx, 6
+    div ecx
+    movzx esi, byte [ebx+eax]
+    mov [gfx_glyph_row], sil
     xor ecx, ecx
 .column:
+    ; Map five destination columns onto the eight source-font columns.
+    mov eax, ecx
+    imul eax, 8
+    xor edx, edx
+    mov edi, 5
+    div edi
+    mov edx, 7
+    sub edx, eax
+    mov eax, 1
+    mov cl, dl
+    shl al, cl
+    test byte [gfx_glyph_row], al
+    jz .background
     mov eax, [gfx_framebuffer]
     mov edx, ebp
     add edx, [gfx_cursor_y]
@@ -822,8 +843,6 @@ gfx_put_char:
     imul esi, edi
     add edx, esi
     add eax, edx
-    test byte [gfx_glyph_row], 0x80
-    jz .background
     cmp byte [gfx_bpp], 32
     jne .foreground24
     mov dword [eax], 0x00FFFFFF
@@ -833,6 +852,17 @@ gfx_put_char:
     mov byte [eax+2], 0xFF
     jmp .pixel_done
 .background:
+    mov eax, [gfx_framebuffer]
+    mov edx, ebp
+    add edx, [gfx_cursor_y]
+    imul edx, [gfx_pitch]
+    mov esi, [gfx_cursor_x]
+    add esi, ecx
+    movzx edi, byte [gfx_bpp]
+    shr edi, 3
+    imul esi, edi
+    add edx, esi
+    add eax, edx
     cmp byte [gfx_bpp], 32
     jne .background24
     mov dword [eax], 0
@@ -841,19 +871,18 @@ gfx_put_char:
     mov word [eax], 0
     mov byte [eax+2], 0
 .pixel_done:
-    shl byte [gfx_glyph_row], 1
     inc ecx
-    cmp ecx, 8
+    cmp ecx, 5
     jb .column
     inc ebp
-    cmp ebp, 8
+    cmp ebp, 6
     jb .row
-    add dword [gfx_cursor_x], 8
+    add dword [gfx_cursor_x], 6
     mov eax, [gfx_cursor_x]
     cmp eax, [gfx_width]
     jb .done
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 8
+    add dword [gfx_cursor_y], 6
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .done
