@@ -17,6 +17,12 @@
 #define strdup wos_strdup
 #define abs wos_abs
 #define time wos_time
+#define bsearch wos_bsearch
+#define tolower wos_tolower
+#define strtol wos_strtol
+#define strtoul wos_strtoul
+#define snprintf wos_snprintf
+#define vsnprintf wos_vsnprintf
 #include "../guest/netsurf_runtime.c"
 #undef malloc
 #undef free
@@ -34,6 +40,12 @@
 #undef strdup
 #undef abs
 #undef time
+#undef bsearch
+#undef tolower
+#undef strtol
+#undef strtoul
+#undef snprintf
+#undef vsnprintf
 
 static unsigned char test_heap[8192];
 
@@ -66,6 +78,16 @@ int main(void)
     a = (unsigned char *)wos_malloc(7800);
     if (!a) return 8;
 
-    puts("PASS: freestanding heap allocation, splitting, coalescing, calloc and realloc.");
+    {
+        char formatted[64], *end = (char *)0;
+        if (wos_snprintf(formatted, sizeof(formatted), "h=%02x n=%d", 10u, -7) != 10)
+            return 9;
+        if (strcmp(formatted, "h=0a n=-7") != 0) return 10;
+        if (wos_strtol("-123", &end, 10) != -123 || *end != 0) return 11;
+        if (wos_strtoul("0x2a", &end, 0) != 42 || *end != 0) return 12;
+        if (wos_tolower('Q') != 'q') return 13;
+        
+    }
+    puts("PASS: freestanding heap, memory/string, integer parsing and formatting runtime.");
     return 0;
 }
