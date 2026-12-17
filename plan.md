@@ -157,3 +157,12 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 
 - Fixed the style-marker scope so a CSS color remains active while the element's child text is rendered, then resets after the element closes.
 - Added explicit green and yellow demo paragraphs alongside the blue heading for visible verification.
+
+
+## Browser CSS color milestone (guest-verified)
+
+- The host-side HTML parser now recognizes a small subset of embedded and inline CSS text colors.
+- Compact style markers are transferred over the guest serial protocol and interpreted by the x86 kernel while painting glyphs into the VBE framebuffer.
+- Guest verification confirmed the demo heading and green/yellow test lines display in their expected colors.
+- This is text-color styling only; it is not full CSS layout or a browser engine.
+- Next: add basic background-color support using the same marker/palette mechanism, then continue with font sizing and page scrolling.
