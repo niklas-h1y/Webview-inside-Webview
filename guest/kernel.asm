@@ -1156,7 +1156,7 @@ webview_title db '  WEBVIEW BROWSER TEST MODE',10,'  --------------------------'
 webview_width_text db '  Framebuffer width (hex): 0x',0
 webview_height_text db '  Framebuffer height (hex): 0x',0
 webview_target_text db '  Target: at least 500 x 500 pixels; preferred mode is 800 x 600 or higher.',10,0
-webview_engine_text db '  Guest HTML text renderer: active; CSS/JavaScript engine pending.',10,0
+webview_engine_text db '  Guest document text renderer: active; CSS, images and scripts pending.',10,0
 webview_status_text db '  This is the real guest display test surface, not a simulated web page.',10,0
 webview_exit_text db '  Type exit to return to the shell prompt.',10,0
 webview_exit_done db '  Returned to WebViewOS shell.',10,0
