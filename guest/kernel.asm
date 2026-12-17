@@ -240,8 +240,10 @@ protected_entry:
 
     call serial_init
     ; First mixed-language ABI check: call freestanding i386 C at 0x16000.
+    push dword 0
     mov eax, 0x00016000
     call eax
+    add esp, 4
     cmp eax, 0x43505242
     jne .c_runtime_unavailable
     mov esi, c_runtime_ready_text
@@ -378,6 +380,10 @@ protected_entry:
     mov ebp, cmd_dhcp
     call match_command
     jnc .dhcp
+    mov esi, input_buffer
+    mov ebp, cmd_cweb
+    call match_command
+    jnc .cweb
     mov esi, input_buffer
     mov ebp, cmd_webview
     call match_command
@@ -790,6 +796,18 @@ protected_entry:
     call print_hex32
     call newline
     jmp .next
+.cweb:
+    call browser_render_begin
+    push dword c_browser_emit
+    push dword 1
+    mov eax, 0x00016000
+    call eax
+    add esp, 8
+    call newline
+    mov esi, c_html_demo_done
+    call puts
+    jmp .next
+
 .mouse:
     mov esi, mouse_status_text
     call puts
@@ -1416,6 +1434,7 @@ cmd_mem db 'mem',0
 cmd_alloc db 'alloc',0
 cmd_ticks db 'ticks',0
 cmd_mouse db 'mouse',0
+cmd_cweb db 'cweb',0
 hex_digits db '0123456789ABCDEF'
 frame_next dd 0
 frame_limit dd 0
@@ -3289,6 +3308,16 @@ browser_draw_character:
     add edi, 2
     ret
 
+
+; cdecl callback passed to the C HTML tokenizer. Preserve all callee-saved
+; registers while forwarding the byte to the guest framebuffer renderer.
+c_browser_emit:
+    pushad
+    mov al, [esp+36]
+    call browser_render_byte
+    popad
+    ret
+
 serial_print:
     lodsb
     test al, al
@@ -3306,5 +3335,6 @@ serial_print:
     ret
 
 c_runtime_ready_text db '  C runtime: freestanding i386 module online.',10,0
+c_html_demo_done db '  C HTML tokenizer/layout smoke test complete.',10,0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
