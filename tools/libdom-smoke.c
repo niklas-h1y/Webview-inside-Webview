@@ -13,7 +13,7 @@ typedef struct {
 
 static bool name_is(const dom_string *name, const char *literal)
 {
-    const uint8_t *data = dom_string_data(name);
+    const uint8_t *data = (const uint8_t *)dom_string_data(name);
     size_t n = strlen(literal);
     if (dom_string_byte_length(name) != n) return false;
     for (size_t i = 0; i < n; ++i) {
