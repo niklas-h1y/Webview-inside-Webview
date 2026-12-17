@@ -88,3 +88,5 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Consume received Ethernet frames from the NIC ring and add the required interrupt/polling path.
 - Implement ARP, IPv4, DHCP, DNS, TCP, and HTTP incrementally.
 - v86's relay transports Ethernet frames; WebViewOS remains responsible for the guest-side network protocols.
+
+- Follow-up: strengthened service-worker update delivery after the first cache-bypass fix did not reach the guest test browser. Registration now disables the browser HTTP cache for service-worker script updates and explicitly calls `registration.update()`; the PWA cache version is bumped again to v4. This addresses stale service-worker script delivery as well as stale split ISO chunks.
