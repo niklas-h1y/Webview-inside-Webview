@@ -166,3 +166,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Guest verification confirmed the demo heading and green/yellow test lines display in their expected colors.
 - This is text-color styling only; it is not full CSS layout or a browser engine.
 - Next: add basic background-color support using the same marker/palette mechanism, then continue with font sizing and page scrolling.
+
+
+## Basic font sizing implementation
+
+- Embedded CSS and inline `font-size` values are mapped to the guest's native bitmap font scale.
+- The guest renderer supports normal (1x) and enlarged (2x) glyphs; 2x glyphs are drawn as doubled pixels in the actual VBE framebuffer.
+- Line height and cursor advance follow the active glyph scale.
+- This remains a deliberately small CSS subset: sizes map to 1x or 2x rather than arbitrary browser typography.
