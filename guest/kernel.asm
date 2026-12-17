@@ -898,11 +898,14 @@ gfx_put_char:
     jz .background
     cmp byte [gfx_bpp], 32
     jne .foreground24
-    mov dword [eax], 0x00FFFFFF
+    mov edx, [browser_text_color]
+    mov [eax], edx
     jmp .pixel_done
 .foreground24:
-    mov word [eax], 0xFFFF
-    mov byte [eax+2], 0xFF
+    mov edx, [browser_text_color]
+    mov word [eax], dx
+    shr edx, 16
+    mov byte [eax+2], dl
     jmp .pixel_done
 .background:
     cmp byte [gfx_bpp], 32
@@ -1156,7 +1159,7 @@ webview_title db '  WEBVIEW BROWSER TEST MODE',10,'  --------------------------'
 webview_width_text db '  Framebuffer width (hex): 0x',0
 webview_height_text db '  Framebuffer height (hex): 0x',0
 webview_target_text db '  Target: at least 500 x 500 pixels; preferred mode is 800 x 600 or higher.',10,0
-webview_engine_text db '  Guest document text renderer: active; CSS, images and scripts pending.',10,0
+webview_engine_text db '  Guest renderer: text and basic CSS colors active; images/scripts pending.',10,0
 webview_status_text db '  This is the real guest display test surface, not a simulated web page.',10,0
 webview_exit_text db '  Type exit to return to the shell prompt.',10,0
 webview_exit_done db '  Returned to WebViewOS shell.',10,0
@@ -1172,6 +1175,9 @@ browser_rx_expected dw 0
 browser_rx_received dw 0
 browser_tag_state db 0
 browser_tag_closing db 0
+browser_style_state db 0
+browser_text_color dd 0x00FFFFFF
+browser_color_palette dd 0x00000000, 0x00FF5555, 0x0055FF55, 0x00FFFF55, 0x005588FF, 0x00FF55FF, 0x0055FFFF, 0x00FFFFFF
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
@@ -2926,8 +2932,21 @@ browser_render_begin:
     ret
 
 browser_render_byte:
-    ; The host DOM adapter sends normalized document text. Keep line breaks
-    ; and tabs so paragraphs and list items retain a readable block layout.
+    cmp byte [browser_style_state], 0
+    je .style_marker
+    mov byte [browser_style_state], 0
+    cmp al, 7
+    ja .done
+    movzx eax, al
+    mov eax, [browser_color_palette + eax*4]
+    mov [browser_text_color], eax
+    ret
+.style_marker:
+    cmp al, 0x1C
+    jne .normal_byte
+    mov byte [browser_style_state], 1
+    ret
+.normal_byte:
     cmp al, 10
     je .line_break
     cmp al, 13
