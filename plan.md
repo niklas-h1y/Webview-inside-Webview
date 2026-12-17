@@ -127,3 +127,12 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Guest verification confirms the first same-origin HTML demo page is visible in the 800x600 guest display.
 - This is an early browser bridge and text renderer, not yet a standalone guest-native HTML engine. JavaScript is removed, CSS layout is not interpreted by the guest, and cross-origin fetches depend on CORS.
 - Current next steps: improve document block formatting and whitespace, then add a small CSS subset, image transfer, links and scrolling. Keep the distinction between host-side fetching/DOM parsing and guest-side rendering explicit.
+
+
+## Browser milestone 2 (link navigation, awaiting guest verification)
+
+- The host-side HTML adapter extracts up to nine unique HTTP/HTTPS links from each page and resolves relative links against the page URL.
+- The guest document displays an inline function-key marker beside each link and a compact page-links section at the bottom (F1-F9).
+- Pressing the matching function key is intercepted by the PWA and loads that link through the same host-fetch-to-guest-render bridge. This provides basic link navigation without pretending the guest kernel has a native HTML engine.
+- Link navigation still depends on browser Fetch/CORS access to the destination. JavaScript, CSS layout, images, and native guest networking are not implemented by this bridge.
+- Build/deployment must succeed and the demo link must be opened from the guest display before this milestone is marked verified.
