@@ -1,9 +1,10 @@
-const CACHE_NAME = "webviewos-pwa-v4";
+const CACHE_NAME = "webviewos-pwa-v5";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./browser-demo.html",
   "./manifest.json"
 ];
 const SMALL_VM_ASSETS = [
