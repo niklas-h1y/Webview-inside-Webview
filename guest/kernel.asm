@@ -490,19 +490,22 @@ protected_entry:
     mov esi, ipconfig_ipv4_ready
     call puts
     mov esi, net_ipv4_address
-    mov ecx, 4
-.ipconfig_ip_loop:
-    movzx eax, byte [esi]
-    push ecx
-    call print_hex8
-    pop ecx
-    inc esi
-    dec ecx
-    jz .ipconfig_ip_done
-    mov al, '.'
-    call console_putc
-    jmp .ipconfig_ip_loop
-.ipconfig_ip_done:
+    call print_ipv4
+    call newline
+    mov esi, ipconfig_mask
+    call puts
+    mov esi, net_ipv4_mask
+    call print_ipv4
+    call newline
+    mov esi, ipconfig_gateway
+    call puts
+    mov esi, net_ipv4_gateway
+    call print_ipv4
+    call newline
+    mov esi, ipconfig_dns
+    call puts
+    mov esi, net_dns_server
+    call print_ipv4
     call newline
     jmp .next
 .ipconfig_pending:
@@ -578,6 +581,21 @@ protected_entry:
     mov esi, netstat_dhcp_frames
     call puts
     mov eax, [net_dhcp_frames]
+    call print_hex32
+    call newline
+    mov esi, netstat_dhcp_offers
+    call puts
+    mov eax, [net_dhcp_offers]
+    call print_hex32
+    call newline
+    mov esi, netstat_dhcp_acks
+    call puts
+    mov eax, [net_dhcp_acks]
+    call print_hex32
+    call newline
+    mov esi, netstat_dhcp_invalid
+    call puts
+    mov eax, [net_dhcp_invalid]
     call print_hex32
     call newline
     jmp .next
@@ -664,6 +682,23 @@ protected_entry:
     mov esi, prompt
     call puts
     jmp .shell
+
+; Print a four-octet network address as hexadecimal dotted notation.
+print_ipv4:
+    pushad
+    mov ecx, 4
+.next_octet:
+    movzx eax, byte [esi]
+    call print_hex8
+    inc esi
+    dec ecx
+    jz .done
+    mov al, '.'
+    call console_putc
+    jmp .next_octet
+.done:
+    popad
+    ret
 
 ; Print zero-terminated DS:ESI to the active console.
 puts:
@@ -866,6 +901,11 @@ read_key:
     jne .have_key
     sti
     hlt
+    ; The PIT wakes this loop periodically; poll the NIC while the shell is
+    ; idle so later DNS/TCP replies are not dependent on a diagnostic command.
+    cmp byte [net_initialized], 0
+    je .wait
+    call ne2k_poll_receive
     jmp .wait
 .have_key:
     movzx eax, byte [keyboard_tail]
@@ -948,7 +988,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp, dhcp',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -977,6 +1017,9 @@ netstat_arp_replies db '  ARP replies transmitted: 0x',0
 netstat_arp_invalid db '  Invalid ARP packets: 0x',0
 netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0
 netstat_dhcp_frames db '  DHCP UDP frames: 0x',0
+netstat_dhcp_offers db '  DHCP offers accepted: 0x',0
+netstat_dhcp_acks db '  DHCP acknowledgements accepted: 0x',0
+netstat_dhcp_invalid db '  Invalid DHCP replies: 0x',0
 net_arp_sent_text db '  ARP request transmitted for test address 192.0.2.1.',10,0
 net_arp_failed_text db '  ARP request transmission failed.',10,0
 net_rx_frames dd 0
@@ -1028,6 +1071,9 @@ ipconfig_header db '  WebViewOS network configuration',10,0
 ipconfig_mac db '  MAC address: ',0
 ipconfig_ipv4_pending db '  IPv4 address: not configured; type dhcp to request one.',10,0
 ipconfig_ipv4_ready db '  IPv4 address: ',0
+ipconfig_mask db '  Subnet mask: ',0
+ipconfig_gateway db '  Default gateway: ',0
+ipconfig_dns db '  DNS server: ',0
 net_dhcp_ok_text db '  DHCP lease acquired.',10,0
 net_dhcp_failed_text db '  DHCP failed or timed out; no address configured.',10,0
 net_found db 0
@@ -1668,6 +1714,10 @@ ne2k_process_ipv4:
     jnz .invalid
     cmp byte [net_rx_buffer+23], 17
     jne .done
+    movzx eax, byte [net_ip_header_len]
+    add eax, 8
+    cmp [net_ip_total_len], ax
+    jb .invalid
     movzx ebx, byte [net_ip_header_len]
     lea esi, [net_rx_buffer+14+ebx]
     mov ax, [esi]
@@ -1986,6 +2036,12 @@ ne2k_dhcp_configure:
     pushad
     mov dword [net_dhcp_xid], 0x78563412
     mov byte [net_dhcp_state], 1
+    mov byte [net_ipv4_configured], 0
+    mov dword [net_ipv4_address], 0
+    mov dword [net_ipv4_mask], 0
+    mov dword [net_ipv4_gateway], 0
+    mov dword [net_dns_server], 0
+    mov dword [net_dhcp_server], 0
     mov byte [net_dhcp_send_type], 1
     call ne2k_dhcp_send
     jc .failed
@@ -2051,6 +2107,11 @@ ne2k_process_arp:
     mov eax, [net_rx_buffer+38]
     cmp eax, [net_ipv4_address]
     jne .done
+    ; Clear the full minimum frame so Ethernet padding cannot leak stale data.
+    mov edi, net_tx_buffer
+    xor eax, eax
+    mov ecx, 15
+    rep stosd
     ; Ethernet destination = request sender; source = our station MAC.
     mov esi, net_rx_buffer+22
     mov edi, net_tx_buffer
