@@ -42,6 +42,7 @@
   let pendingUrl = "";
   let guestBrowserMode = false;
   let pageLoadSequence = 0;
+  let activePageLinks = [];
   const addressHistory = [];
   let historyIndex = -1;
 
@@ -270,11 +271,13 @@
     });
   }
 
-  function extractGuestDocument(source) {
+  function extractGuestDocument(source, baseUrl) {
     const parsed = new DOMParser().parseFromString(source, "text/html");
     parsed.querySelectorAll("script, style, noscript, template, svg, canvas").forEach((node) => node.remove());
     const blocks = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
     const output = [];
+    const links = [];
+    const linkIndexes = new Map();
     function addText(value) {
       if (value) output.push(value.replace(/[\t\r\n ]+/g, " "));
     }
@@ -292,19 +295,46 @@
         const alt = node.getAttribute("alt");
         if (alt) addText("[Image: " + alt + "]");
       }
-      const start = output.length;
+      let linkIndex = 0;
+      if (tag === "A") {
+        const href = node.getAttribute("href");
+        if (href) {
+          try {
+            const target = new URL(href, baseUrl);
+            if (["http:", "https:"].includes(target.protocol)) {
+              if (linkIndexes.has(target.href)) linkIndex = linkIndexes.get(target.href);
+              else if (links.length < 9) {
+                links.push({ url: target.href, label: (node.textContent || "").replace(/\s+/g, " ").trim() || target.hostname });
+                linkIndex = links.length;
+                linkIndexes.set(target.href, linkIndex);
+              }
+            }
+          } catch (_) {}
+        }
+      }
+      const textStart = output.length;
       for (const child of node.childNodes) visit(child);
+      if (linkIndex) output.push(" [F" + linkIndex + "]");
       if (/^H[1-6]$/.test(tag)) {
-        for (let i = start; i < output.length; i++) output[i] = output[i].toUpperCase();
+        for (let i = textStart; i < output.length; i++) output[i] = output[i].toUpperCase();
       }
       if (blocks.has(tag)) output.push("\n");
     }
     visit(parsed.body || parsed.documentElement);
-    return output.join("")
+    let text = output.join("")
       .replace(/[ \t]+\n/g, "\n")
       .replace(/\n[ \t]+/g, "\n")
       .replace(/\n{3,}/g, "\n\n")
       .trim();
+    if (links.length) {
+      text += "\n\nPAGE LINKS (press F1-F" + links.length + " to open):";
+      links.forEach((link, index) => {
+        let host = "";
+        try { host = new URL(link.url).hostname; } catch (_) {}
+        text += "\nF" + (index + 1) + " - " + link.label + (host ? " (" + host + ")" : "");
+      });
+    }
+    return { text, links };
   }
 
   async function sendGuestPage(documentText, sequence) {
@@ -328,11 +358,12 @@
     const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
     if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
     const source = await response.text();
-    const documentText = extractGuestDocument(source);
+    const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
-    await sendGuestPage(documentText, sequence);
-    appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(documentText).length + " formatted text bytes to the guest display.\n");
+    activePageLinks = document.links;
+    await sendGuestPage(document.text, sequence);
+    appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
   }
 
   function navigate(url, addHistory = true) {
@@ -712,6 +743,17 @@
   $("toolbar").addEventListener("click", () => {
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
   });
+  // Link references are rendered inside the guest page as [F1]...[F9].
+  // Capture these function keys before v86 so they navigate through the host fetch bridge.
+  window.addEventListener("keydown", (event) => {
+    const match = /^F([1-9])$/.exec(event.key);
+    if (!match || !osBooted || !activePageLinks[Number(match[1]) - 1]) return;
+    if (event.target && event.target.closest && event.target.closest("input, textarea, select, button")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    navigate(activePageLinks[Number(match[1]) - 1].url);
+  }, true);
+
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && document.pointerLockElement && document.exitPointerLock) {
       document.exitPointerLock();
