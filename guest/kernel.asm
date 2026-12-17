@@ -636,6 +636,54 @@ protected_entry:
 .dhcp_failed:
     mov esi, net_dhcp_failed_text
     call puts
+    ; Include live counters immediately after a failed lease attempt so the
+    ; next diagnosis distinguishes TX failure, no RX, IPv4 rejection, and
+    ; DHCP identity/options rejection without requiring another command.
+    mov esi, dhcp_diag_rx
+    call puts
+    mov eax, [net_rx_frames]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_drop
+    call puts
+    mov eax, [net_rx_dropped]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_ipv4
+    call puts
+    mov eax, [net_rx_ipv4]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_ipv4_bad
+    call puts
+    mov eax, [net_ipv4_invalid]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_dhcp
+    call puts
+    mov eax, [net_dhcp_frames]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_offer
+    call puts
+    mov eax, [net_dhcp_offers]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_bad
+    call puts
+    mov eax, [net_dhcp_invalid]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_tx
+    call puts
+    mov eax, [net_tx_frames]
+    call print_hex32
+    call newline
+    mov esi, dhcp_diag_tx_bad
+    call puts
+    mov eax, [net_tx_errors]
+    call print_hex32
+    call newline
     jmp .next
 .net_missing:
     mov esi, net_missing_text
@@ -1076,6 +1124,15 @@ ipconfig_gateway db '  Default gateway: ',0
 ipconfig_dns db '  DNS server: ',0
 net_dhcp_ok_text db '  DHCP lease acquired.',10,0
 net_dhcp_failed_text db '  DHCP failed or timed out; no address configured.',10,0
+dhcp_diag_rx db '  Diagnostic RX frames: 0x',0
+dhcp_diag_drop db '  Diagnostic RX drops: 0x',0
+dhcp_diag_ipv4 db '  Diagnostic IPv4 frames: 0x',0
+dhcp_diag_ipv4_bad db '  Diagnostic invalid IPv4: 0x',0
+dhcp_diag_dhcp db '  Diagnostic matching DHCP replies: 0x',0
+dhcp_diag_offer db '  Diagnostic DHCP offers: 0x',0
+dhcp_diag_bad db '  Diagnostic invalid DHCP: 0x',0
+dhcp_diag_tx db '  Diagnostic TX frames: 0x',0
+dhcp_diag_tx_bad db '  Diagnostic TX errors: 0x',0
 net_found db 0
 net_initialized db 0
 net_pci_device db 0
