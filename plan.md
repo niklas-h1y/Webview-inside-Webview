@@ -232,3 +232,18 @@ A milestone is complete only after the guest actually renders or interacts with 
 - The PS/2 mouse input path has been added but still needs live verification and subsequent cursor/hit-testing work. Do not mark mouse-driven webpage interaction complete until a guest click activates a rendered link or control.
 - The immediate next engineering task is the C toolchain proof-of-concept. Do not expand the text adapter with more cosmetic rules as a substitute for the engine work.
 - The first native-engine acceptance test should be a locally bundled, deterministic HTML page rendered in the guest framebuffer with real element layout (heading, paragraph, link, colored block, and image placeholder). Once that works, move to a simple externally loaded page.
+
+## Current implementation: first freestanding C module (in progress)
+
+- Added `guest/kernel.c` with a minimal freestanding i386 function that has no libc, runtime, global-data, or external-symbol dependencies.
+- Updated the GitHub Actions toolchain to compile the C source with GCC's 32-bit i386 target and emit a raw binary module with GNU ld.
+- Reserved a fixed 24 KiB region for the existing NASM kernel and linked the C module at physical address `0x16000`; the protected-mode kernel calls it using the i386 cdecl-compatible stack convention and checks a return signature before printing a boot message.
+- Extended the floppy boot-sector reads to load 32 KiB so the C module is present in guest memory after the NASM region.
+- The six-byte C function was independently compiled and inspected locally; its machine code returns the expected `0x43505242` signature. This validates the tiny module's generated code, not yet its execution inside v86.
+- **Status:** committed to `main`; GitHub Actions build/deployment and guest boot verification are pending. Do not mark C integration verified until the boot banner is observed in the guest.
+
+## Browser engine research notes
+
+- NetSurf is a promising C-based candidate because its project includes HTML5 parsing (Hubbub), CSS parsing/selection (LibCSS), DOM (LibDOM), image decoders, and a framebuffer frontend. Its JavaScript integration uses Duktape with generated DOM/CSS bindings.
+- NetSurf's framebuffer frontend is designed to avoid a desktop GUI toolkit, but that does not make the complete browser drop-in freestanding: the core and frontend have platform, filesystem, font, networking, timer, and allocation dependencies that must be audited and ported.
+- The immediate engine spike should build and test isolated parser/layout components first, then measure the dependency and runtime cost before attempting a full browser port. A framebuffer front end is useful architectural evidence, not proof that the complete engine can run in the current kernel.
