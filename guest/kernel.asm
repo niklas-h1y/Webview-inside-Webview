@@ -276,12 +276,12 @@ protected_entry:
     dec byte [input_length]
     cmp byte [vbe_mode_active], 0
     je .backspace_text
-    cmp dword [gfx_cursor_x], 6
+    cmp dword [gfx_cursor_x], 5
     jb .shell
-    sub dword [gfx_cursor_x], 6
+    sub dword [gfx_cursor_x], 5
     mov al, ' '
     call gfx_put_char
-    sub dword [gfx_cursor_x], 6
+    sub dword [gfx_cursor_x], 5
     jmp .shell
 .backspace_text:
     sub edi, 2
@@ -778,7 +778,7 @@ newline:
     cmp byte [vbe_mode_active], 0
     je .text_newline
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 6
+    add dword [gfx_cursor_y], 5
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .newline_done
@@ -809,11 +809,11 @@ gfx_put_char:
     add ebx, 0x7000
     xor ebp, ebp
 .row:
-    ; Map six destination rows onto the eight source-font rows.
+    ; Map five destination rows onto the eight source-font rows.
     mov eax, ebp
     imul eax, 8
     xor edx, edx
-    mov ecx, 6
+    mov ecx, 5
     div ecx
     mov dl, [ebx+eax]
     mov [gfx_glyph_row], dl
@@ -873,9 +873,9 @@ gfx_put_char:
     cmp ecx, 5
     jb .column
     inc ebp
-    cmp ebp, 6
+    cmp ebp, 5
     jb .row
-    add dword [gfx_cursor_x], 6
+    add dword [gfx_cursor_x], 5
     mov eax, [gfx_cursor_x]
     cmp eax, [gfx_width]
     jb .done
