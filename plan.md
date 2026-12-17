@@ -118,3 +118,12 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - VBE mode selection now requires at least 800x600 and retains the existing 4 MiB framebuffer safety limit, giving a native guest viewport comfortably above the 500x500 minimum target.
 - This is a guest display/viewport scaffold only. A real HTML/browser engine is still not integrated, so it does not claim to render websites yet.
 - Build and runtime verification pending.
+
+
+## Browser milestone 1 (verified)
+
+- Added a browser-test mode in the guest and a host-to-guest COM1 transfer protocol for length-prefixed documents.
+- The PWA fetches the requested URL, parses its HTML with the host browser's DOM parser, and transfers the document content over the emulated UART. The guest kernel receives the bytes and paints visible text directly into its own VBE framebuffer.
+- Guest verification confirms the first same-origin HTML demo page is visible in the 800x600 guest display.
+- This is an early browser bridge and text renderer, not yet a standalone guest-native HTML engine. JavaScript is removed, CSS layout is not interpreted by the guest, and cross-origin fetches depend on CORS.
+- Current next steps: improve document block formatting and whitespace, then add a small CSS subset, image transfer, links and scrolling. Keep the distinction between host-side fetching/DOM parsing and guest-side rendering explicit.
