@@ -240,7 +240,9 @@ A milestone is complete only after the guest actually renders or interacts with 
 - Reserved a fixed 24 KiB region for the existing NASM kernel and linked the C module at physical address `0x16000`; the protected-mode kernel calls it using the i386 cdecl-compatible stack convention and checks a return signature before printing a boot message.
 - Extended the floppy boot-sector reads to load 32 KiB so the C module is present in guest memory after the NASM region.
 - The six-byte C function was independently compiled and inspected locally; its machine code returns the expected `0x43505242` signature. This validates the tiny module's generated code, not yet its execution inside v86.
-- **Status:** committed to `main`; GitHub Actions build/deployment and guest boot verification are pending. Do not mark C integration verified until the boot banner is observed in the guest.
+- **Status:** the freestanding C ABI build and Pages deployment completed successfully in GitHub Actions (run 256). Guest execution still awaits a visual boot-banner check.
+- Added a first C-side HTML tokenizer smoke test, exposed through the guest shell command `cweb`. It recognizes a deliberately small subset of headings, paragraphs, list items, line breaks, and a few HTML entities, then streams text and existing style markers through a NASM callback into the actual guest framebuffer. This is a bring-up parser only, not an HTML5 engine.
+- Added strict C compiler warnings and a link-time check that the C object has no undefined external symbols. The parser demo is not considered guest-verified until it is exercised in v86.
 
 ## Browser engine research notes
 
