@@ -389,6 +389,16 @@
         const alt = node.getAttribute("alt");
         if (alt) addText("[Image: " + alt + "]");
       }
+      if (tag === "INPUT") {
+        const type = (node.getAttribute("type") || "text").toLowerCase();
+        if (["text", "search", "email", "url"].includes(type)) {
+          const label = node.getAttribute("aria-label") || node.getAttribute("placeholder") || node.getAttribute("name") || "Text input";
+          addText("[ " + label + " ]");
+        } else if (type === "submit" || type === "button") {
+          const label = node.getAttribute("value");
+          if (label) addText("[ " + label + " ]");
+        }
+      }
       let linkIndex = 0;
       if (tag === "A") {
         const href = node.getAttribute("href");
@@ -478,9 +488,27 @@
     const sequence = ++pageLoadSequence;
     setStatus("Loading page", "loading");
     appendSerial("[WebViewOS] Fetching " + url + "\n");
-    const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
-    if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
-    const source = await response.text();
+    let source = "";
+    let transport = "direct";
+    try {
+      const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
+      if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
+      source = await response.text();
+    } catch (directError) {
+      const hostname = new URL(url).hostname.toLowerCase();
+      if (hostname !== "google.com" && !hostname.endsWith(".google.com")) throw directError;
+      // Google does not expose its full HTML to arbitrary browser origins.
+      // Jina Reader fetches the public page server-side and can return its
+      // rendered DOM as HTML, which this guest's lightweight renderer parses.
+      const readerUrl = "https://r.jina.ai/?url=" + encodeURIComponent(url) + "&respondWith=html";
+      const readerResponse = await fetch(readerUrl, { mode: "cors", credentials: "omit", cache: "no-store" });
+      if (!readerResponse.ok) {
+        throw new Error("Google blocked direct page access (" + (directError.message || "CORS") + "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
+      }
+      source = await readerResponse.text();
+      transport = "Google HTML reader bridge";
+      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\n");
+    }
     const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
@@ -489,7 +517,7 @@
     pageLineOffset = 0;
     renderPageLinks();
     await renderGuestPageWindow(sequence);
-    appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
+    appendSerial("[WebViewOS] " + transport + " transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
   }
 
   function navigate(url, addHistory = true) {
