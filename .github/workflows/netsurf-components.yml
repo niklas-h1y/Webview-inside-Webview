@@ -8,6 +8,8 @@ on:
       - "tools/hubbub-smoke.c"
       - "tools/libdom-smoke.c"
       - "tools/libcss-smoke.c"
+      - "guest/netsurf_runtime.c"
+      - "tests/netsurf-runtime-smoke.c"
       - ".github/workflows/netsurf-components.yml"
   workflow_dispatch:
 
@@ -24,4 +26,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential gcc-multilib libc6-dev-i386 git pkg-config python3 perl gperf xsltproc
       - name: Build upstream HTML5 parser and CSS engine libraries
-        run: bash tools/build-netsurf-libs.sh
+        run: |
+          set -euo pipefail
+          bash tools/build-netsurf-libs.sh
+          gcc -std=c99 -O2 -Wall -Wextra -Werror \
+            tests/netsurf-runtime-smoke.c -o /tmp/netsurf-runtime-smoke
+          /tmp/netsurf-runtime-smoke
