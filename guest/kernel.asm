@@ -809,7 +809,7 @@ protected_entry:
     call browser_render_begin
     push dword c_browser_emit
     push dword 1
-    mov eax, 0x00016000
+    mov eax, 0x00100000
     call eax
     add esp, 8
     call newline
