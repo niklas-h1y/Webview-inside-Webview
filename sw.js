@@ -1,4 +1,4 @@
-const CACHE_NAME = "webviewos-pwa-v2";
+const CACHE_NAME = "webviewos-pwa-v3";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -53,8 +53,13 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Preserve v86 range requests and avoid caching the large ISO.
-  if (url.pathname === ISO_PATH || request.headers.has("Range")) {
+  // Preserve v86 range requests and never cache the guest ISO or its
+  // fixed-size split chunks. v86 loads the split files directly when
+  // use_parts is enabled, so checking only linux.iso leaves stale guest
+  // kernels in the service-worker cache after a Pages deployment.
+  const isGuestImage = url.pathname === ISO_PATH ||
+    /\\/iso\\/linux-\\d+-\\d+\\.iso$/.test(url.pathname);
+  if (isGuestImage || request.headers.has("Range")) {
     event.respondWith(fetch(request));
     return;
   }
