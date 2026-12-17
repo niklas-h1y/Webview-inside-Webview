@@ -25,6 +25,9 @@ clone libhubbub
 clone libdom
 clone libcss
 
+# WebViewOS uses the Hubbub HTML parser binding, not the optional Expat binding.
+printf "WITH_EXPAT_BINDING := no\\n" > "$WORK/libdom/Makefile.config.override"
+
 for library in libwapcaplet libparserutils libhubbub libdom libcss; do
   echo "== Building $library =="
   make -C "$WORK/$library" PREFIX="$PREFIX" OPTCFLAGS="-m32" install
@@ -46,5 +49,12 @@ gcc -m32 -std=c99 -Wall -Wextra -Werror \
   -lhubbub -lparserutils -lwapcaplet -Wl,--end-group \
   -o "$WORK/hubbub-smoke"
 "$WORK/hubbub-smoke"
+
+gcc -m32 -std=c99 -Wall -Wextra -Werror \
+  -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
+  "$ROOT/tools/libdom-smoke.c" -L"$PREFIX/lib" \
+  -Wl,--start-group -ldom -lhubbub -lparserutils -lwapcaplet \
+  -Wl,--end-group -o "$WORK/libdom-smoke"
+"$WORK/libdom-smoke"
 
 echo "NetSurf HTML5 parser, DOM, and CSS libraries built as 32-bit i386 static archives."
