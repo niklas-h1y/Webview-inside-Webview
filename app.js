@@ -495,34 +495,36 @@
       if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
       source = await response.text();
     } catch (directError) {
-      const hostname = new URL(url).hostname.toLowerCase();
-      if (hostname !== "google.com" && !hostname.endsWith(".google.com")) throw directError;
-      // Google does not expose its full HTML to arbitrary browser origins.
-      // Jina Reader fetches the public page server-side and can return its
-      // rendered DOM as HTML, which this guest's lightweight renderer parses.
-      // Put the response-format option in the URL so this remains a
-      // simple cross-origin GET. A custom X-Respond-With header triggers
-      // a CORS preflight, which can fail before Reader returns any content.
+      // Most public sites do not grant CORS access to a GitHub Pages origin.
+      // Reader fetches the destination server-side and returns its page DOM.
+      // Use this for any public HTTP(S) destination, not just Google.
       const readerUrl = "https://r.jina.ai/" + url + (url.includes("?") ? "&" : "?") + "respondWith=html";
-      const readerResponse = await fetch(readerUrl, {
-        mode: "cors",
-        credentials: "omit",
-        cache: "no-store"
-      });
+      let readerResponse;
+      try {
+        readerResponse = await fetch(readerUrl, {
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store"
+        });
+      } catch (readerError) {
+        throw new Error("Direct page access failed (" + (directError.message || "CORS") +
+          "); the HTML reader bridge could not be reached (" + (readerError.message || "network error") + ").");
+      }
       if (!readerResponse.ok) {
-        throw new Error("Google blocked direct page access (" + (directError.message || "CORS") + "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
+        throw new Error("Direct page access failed (" + (directError.message || "CORS") +
+          "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
       }
       source = await readerResponse.text();
       const contentType = readerResponse.headers.get("content-type") || "";
-      // Reader may label its HTML representation as text/plain. Validate
-      // the body itself instead of requiring an HTML MIME type.
-      if (!/(?:<!doctype\s+html|<html[\s>])/i.test(source)) {
-        const preview = source.slice(0, 180).replace(/\s+/g, " ").trim();
+      // Reader may label its HTML representation as text/plain. Inspect the
+      // payload itself rather than relying on its MIME type.
+      if (!/(?:<!doctype\\s+html|<html[\\s>])/i.test(source)) {
+        const preview = source.slice(0, 180).replace(/\\s+/g, " ").trim();
         throw new Error("Reader returned no HTML document (HTTP " + readerResponse.status +
           ", content type: " + (contentType || "unknown") + "). Response starts: " + preview);
       }
-      transport = "Google HTML reader bridge";
-      appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\n");
+      transport = "HTML reader bridge";
+      appendSerial("[WebViewOS] External HTML retrieved through the reader bridge; page scripts are not executed by the guest renderer.\\n");
     }
     const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
