@@ -352,6 +352,10 @@ protected_entry:
     mov ebp, cmd_arp
     call match_command
     jnc .arp
+    mov esi, input_buffer
+    mov ebp, cmd_dhcp
+    call match_command
+    jnc .dhcp
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -481,6 +485,27 @@ protected_entry:
     jmp .mac_loop
 .mac_done:
     call newline
+    cmp byte [net_ipv4_configured], 0
+    je .ipconfig_pending
+    mov esi, ipconfig_ipv4_ready
+    call puts
+    mov esi, net_ipv4_address
+    mov ecx, 4
+.ipconfig_ip_loop:
+    movzx eax, byte [esi]
+    push ecx
+    call print_hex8
+    pop ecx
+    inc esi
+    dec ecx
+    jz .ipconfig_ip_done
+    mov al, '.'
+    call console_putc
+    jmp .ipconfig_ip_loop
+.ipconfig_ip_done:
+    call newline
+    jmp .next
+.ipconfig_pending:
     mov esi, ipconfig_ipv4_pending
     call puts
     jmp .next
@@ -573,6 +598,25 @@ protected_entry:
     jmp .next
 .arp_failed:
     mov esi, net_arp_failed_text
+    call puts
+    jmp .next
+.dhcp:
+    cmp byte [net_initialized], 0
+    jne .dhcp_ready
+    call pci_find_ne2k
+    cmp byte [net_found], 0
+    je .net_missing
+    call ne2k_init
+    cmp byte [net_initialized], 0
+    je .net_init_failed
+.dhcp_ready:
+    call ne2k_dhcp_configure
+    jc .dhcp_failed
+    mov esi, net_dhcp_ok_text
+    call puts
+    jmp .next
+.dhcp_failed:
+    mov esi, net_dhcp_failed_text
     call puts
     jmp .next
 .net_missing:
@@ -920,6 +964,7 @@ cmd_net db 'net',0
 cmd_ipconfig db 'ipconfig',0
 cmd_netstat db 'netstat',0
 cmd_arp db 'arp',0
+cmd_dhcp db 'dhcp',0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
@@ -954,10 +999,24 @@ net_arp_replies dd 0
 net_arp_invalid dd 0
 net_ipv4_invalid dd 0
 net_dhcp_frames dd 0
+net_dhcp_offers dd 0
+net_dhcp_acks dd 0
+net_dhcp_invalid dd 0
 net_ip_header_len db 0
 net_ip_total_len dw 0
 net_ipv4_configured db 0
 net_ipv4_address dd 0
+net_ipv4_mask dd 0
+net_ipv4_gateway dd 0
+net_dns_server dd 0
+net_dhcp_xid dd 0
+net_dhcp_server dd 0
+net_dhcp_offer_ip dd 0
+net_dhcp_deadline dd 0
+net_tx_length dw 60
+net_dhcp_send_type db 0
+net_dhcp_msgtype db 0
+net_dhcp_state db 0
 net_tx_buffer times 600 db 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
@@ -967,7 +1026,10 @@ net_isr_text db '  Last NE2000 ISR status: 0x',0
 net_missing_text db '  NE2000-compatible PCI adapter not found.',10,0
 ipconfig_header db '  WebViewOS network configuration',10,0
 ipconfig_mac db '  MAC address: ',0
-ipconfig_ipv4_pending db '  IPv4 address: not configured (DHCP not implemented yet).',10,0
+ipconfig_ipv4_pending db '  IPv4 address: not configured; type dhcp to request one.',10,0
+ipconfig_ipv4_ready db '  IPv4 address: ',0
+net_dhcp_ok_text db '  DHCP lease acquired.',10,0
+net_dhcp_failed_text db '  DHCP failed or timed out; no address configured.',10,0
 net_found db 0
 net_initialized db 0
 net_pci_device db 0
@@ -1625,7 +1687,9 @@ ne2k_process_ipv4:
     sub eax, edx
     cmp ebx, eax
     ja .invalid
-    inc dword [net_dhcp_frames]
+    add esi, 8
+    sub ebx, 8
+    call ne2k_process_dhcp
     jmp .done
 .invalid:
     inc dword [net_ipv4_invalid]
@@ -1674,6 +1738,289 @@ net_checksum_valid:
     clc
     ret
 
+; Consume DHCP replies carried in validated IPv4/UDP datagrams.
+; ESI points at the BOOTP/DHCP payload and EBX is its UDP payload length.
+ne2k_process_dhcp:
+    pushad
+    cmp ebx, 240
+    jb .invalid
+    cmp byte [esi], 2
+    jne .done
+    cmp byte [esi+1], 1
+    jne .invalid
+    cmp byte [esi+2], 6
+    jne .invalid
+    mov eax, [esi+4]
+    cmp eax, [net_dhcp_xid]
+    jne .done
+    mov eax, [esi+28]
+    cmp eax, [net_mac]
+    jne .done
+    mov ax, [esi+32]
+    cmp ax, [net_mac+4]
+    jne .done
+    cmp dword [esi+236], 0x63538263
+    jne .invalid
+    mov eax, [esi+16]
+    mov [net_dhcp_offer_ip], eax
+    mov byte [net_dhcp_msgtype], 0
+    mov dword [net_dhcp_server], 0
+    lea edi, [esi+240]
+    mov ecx, ebx
+    sub ecx, 240
+.options:
+    test ecx, ecx
+    jz .options_done
+    mov al, [edi]
+    inc edi
+    dec ecx
+    cmp al, 255
+    je .options_done
+    test al, al
+    jz .options
+    test ecx, ecx
+    jz .invalid
+    mov dl, [edi]
+    inc edi
+    dec ecx
+    movzx edx, dl
+    cmp edx, ecx
+    ja .invalid
+    cmp al, 53
+    jne .not_type
+    cmp dl, 1
+    jne .invalid
+    mov al, [edi]
+    mov [net_dhcp_msgtype], al
+    jmp .option_advance
+.not_type:
+    cmp al, 54
+    jne .not_server
+    cmp dl, 4
+    jne .invalid
+    mov eax, [edi]
+    mov [net_dhcp_server], eax
+    jmp .option_advance
+.not_server:
+    cmp al, 1
+    jne .not_mask
+    cmp dl, 4
+    jne .option_advance
+    mov eax, [edi]
+    mov [net_ipv4_mask], eax
+    jmp .option_advance
+.not_mask:
+    cmp al, 3
+    jne .not_router
+    cmp dl, 4
+    jb .option_advance
+    mov eax, [edi]
+    mov [net_ipv4_gateway], eax
+    jmp .option_advance
+.not_router:
+    cmp al, 6
+    jne .option_advance
+    cmp dl, 4
+    jb .option_advance
+    mov eax, [edi]
+    mov [net_dns_server], eax
+.option_advance:
+    add edi, edx
+    sub ecx, edx
+    jmp .options
+.options_done:
+    mov al, [net_dhcp_msgtype]
+    cmp al, 2
+    je .offer
+    cmp al, 5
+    je .ack
+    cmp al, 6
+    je .nak
+    jmp .done
+.offer:
+    cmp byte [net_dhcp_state], 1
+    jne .done
+    cmp dword [net_dhcp_server], 0
+    je .done
+    mov byte [net_dhcp_state], 2
+    inc dword [net_dhcp_offers]
+    jmp .done
+.ack:
+    cmp byte [net_dhcp_state], 3
+    jne .done
+    cmp dword [net_dhcp_offer_ip], 0
+    je .done
+    mov eax, [net_dhcp_offer_ip]
+    mov [net_ipv4_address], eax
+    mov byte [net_ipv4_configured], 1
+    mov byte [net_dhcp_state], 4
+    inc dword [net_dhcp_acks]
+    jmp .done
+.nak:
+    mov byte [net_dhcp_state], 0
+    mov byte [net_ipv4_configured], 0
+    jmp .done
+.invalid:
+    inc dword [net_dhcp_invalid]
+.done:
+    popad
+    ret
+
+; Send a DHCP Discover (type 1) or Request (type 3) broadcast.
+ne2k_dhcp_send:
+    pushad
+    mov edi, net_tx_buffer
+    xor eax, eax
+    mov ecx, 86
+    rep stosd
+    ; Ethernet broadcast header.
+    mov edi, net_tx_buffer
+    mov al, 0xFF
+    mov ecx, 6
+    rep stosb
+    mov esi, net_mac
+    mov edi, net_tx_buffer+6
+    mov ecx, 6
+    rep movsb
+    mov word [net_tx_buffer+12], 0x0008
+    ; IPv4: 0.0.0.0 -> 255.255.255.255, UDP.
+    mov byte [net_tx_buffer+14], 0x45
+    mov word [net_tx_buffer+16], 0x4801
+    mov word [net_tx_buffer+18], 0x3412
+    mov word [net_tx_buffer+20], 0x0040
+    mov byte [net_tx_buffer+22], 64
+    mov byte [net_tx_buffer+23], 17
+    mov dword [net_tx_buffer+26], 0
+    mov dword [net_tx_buffer+30], 0xFFFFFFFF
+    ; UDP client port 68 -> server port 67, no UDP checksum.
+    mov word [net_tx_buffer+34], 0x4400
+    mov word [net_tx_buffer+36], 0x4300
+    mov word [net_tx_buffer+38], 0x3401
+    ; BOOTP request header.
+    mov byte [net_tx_buffer+42], 1
+    mov byte [net_tx_buffer+43], 1
+    mov byte [net_tx_buffer+44], 6
+    mov dword [net_tx_buffer+46], [net_dhcp_xid]
+    mov word [net_tx_buffer+50], 0x0080
+    mov esi, net_mac
+    mov edi, net_tx_buffer+70
+    mov ecx, 6
+    rep movsb
+    mov dword [net_tx_buffer+278], 0x63538263
+    mov edi, net_tx_buffer+282
+    mov byte [edi], 53
+    mov byte [edi+1], 1
+    mov al, [net_dhcp_send_type]
+    mov [edi+2], al
+    add edi, 3
+    cmp al, 3
+    jne .parameter_list
+    ; Requested address and DHCP server identifier from the OFFER.
+    mov byte [edi], 50
+    mov byte [edi+1], 4
+    mov eax, [net_dhcp_offer_ip]
+    mov [edi+2], eax
+    add edi, 6
+    mov byte [edi], 54
+    mov byte [edi+1], 4
+    mov eax, [net_dhcp_server]
+    mov [edi+2], eax
+    add edi, 6
+.parameter_list:
+    mov byte [edi], 55
+    mov byte [edi+1], 4
+    mov byte [edi+2], 1
+    mov byte [edi+3], 3
+    mov byte [edi+4], 6
+    mov byte [edi+5], 15
+    add edi, 6
+    mov byte [edi], 61
+    mov byte [edi+1], 7
+    mov byte [edi+2], 1
+    mov esi, net_mac
+    lea edi, [edi+3]
+    mov ecx, 6
+    rep movsb
+    mov byte [edi], 255
+    ; Calculate the IPv4 header checksum after all fields are set.
+    call ne2k_build_ip_checksum
+    mov word [net_tx_length], 342
+    call ne2k_send_frame
+    popad
+    ret
+
+ne2k_build_ip_checksum:
+    pushad
+    xor ebx, ebx
+    mov esi, net_tx_buffer+14
+    mov ecx, 10
+.sum:
+    movzx edx, byte [esi]
+    shl edx, 8
+    mov dl, [esi+1]
+    add ebx, edx
+    add esi, 2
+    loop .sum
+    mov eax, ebx
+    shr eax, 16
+    and ebx, 0xFFFF
+    add ebx, eax
+    mov eax, ebx
+    shr eax, 16
+    and ebx, 0xFFFF
+    add ebx, eax
+    not bx
+    xchg bl, bh
+    mov [net_tx_buffer+24], bx
+    popad
+    ret
+
+; Perform a bounded DHCP DORA exchange. Network receive polling remains
+; synchronous here until the guest has an idle-loop network scheduler.
+ne2k_dhcp_configure:
+    pushad
+    mov dword [net_dhcp_xid], 0x78563412
+    mov byte [net_dhcp_state], 1
+    mov byte [net_dhcp_send_type], 1
+    call ne2k_dhcp_send
+    jc .failed
+    mov eax, [timer_ticks]
+    add eax, 500
+    mov [net_dhcp_deadline], eax
+.wait_offer:
+    call ne2k_poll_receive
+    cmp byte [net_dhcp_state], 2
+    je .have_offer
+    mov eax, [timer_ticks]
+    cmp eax, [net_dhcp_deadline]
+    jb .wait_offer
+    jmp .failed
+.have_offer:
+    mov byte [net_dhcp_state], 3
+    mov byte [net_dhcp_send_type], 3
+    call ne2k_dhcp_send
+    jc .failed
+    mov eax, [timer_ticks]
+    add eax, 500
+    mov [net_dhcp_deadline], eax
+.wait_ack:
+    call ne2k_poll_receive
+    cmp byte [net_dhcp_state], 4
+    je .success
+    mov eax, [timer_ticks]
+    cmp eax, [net_dhcp_deadline]
+    jb .wait_ack
+    jmp .failed
+.success:
+    popad
+    clc
+    ret
+.failed:
+    mov byte [net_dhcp_state], 0
+    popad
+    stc
+    ret
+
 ; Parse a copied Ethernet/IPv4 ARP packet. Reply only when an IPv4
 ; address has been configured and the request targets that address.
 ne2k_process_arp:
@@ -1709,6 +2056,7 @@ ne2k_process_arp:
     mov ecx, 6
     rep movsb
     mov word [net_tx_buffer+12], 0x0608
+    mov word [net_tx_length], 60
     ; ARP reply: Ethernet/IPv4, 6-byte MACs, 4-byte IPv4 addresses.
     mov word [net_tx_buffer+14], 0x0100
     mov word [net_tx_buffer+16], 0x0008
@@ -1766,6 +2114,7 @@ ne2k_send_arp_probe:
     mov edi, net_tx_buffer+22
     mov ecx, 6
     rep movsb
+    mov word [net_tx_length], 60
     mov dword [net_tx_buffer+38], 0x010200C0
     mov dword [net_tx_buffer+42], 0
     call ne2k_send_frame
@@ -1796,16 +2145,17 @@ ne2k_send_frame:
     out dx, al
     mov dx, [net_io_base]
     add dx, 0x0A
-    mov al, 60
+    mov ax, [net_tx_length]
     out dx, al
     inc dx
-    xor al, al
+    mov al, ah
     out dx, al
     mov dx, [net_io_base]
     mov al, 0x12
     out dx, al
     mov esi, net_tx_buffer
-    mov ecx, 30
+    movzx ecx, word [net_tx_length]
+    shr ecx, 1
     mov dx, [net_io_base]
     add dx, 0x10
 .write_words:
@@ -1834,10 +2184,10 @@ ne2k_send_frame:
     mov al, 0x40
     out dx, al
     inc dx
-    mov al, 60
+    mov ax, [net_tx_length]
     out dx, al
     inc dx
-    xor al, al
+    mov al, ah
     out dx, al
     ; Start NIC and request transmission (TXP); page zero, DMA abort.
     mov dx, [net_io_base]
