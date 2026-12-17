@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p site/iso
-          cp index.html app.js compiler.js styles.css manifest.json sw.js icon.svg site/
+          cp index.html app.js browser-demo.html compiler.js styles.css manifest.json sw.js icon.svg site/
           cp iso/linux-*.iso iso/linux.iso.size site/iso/
           cp -a v86 site/
           test -s site/index.html
