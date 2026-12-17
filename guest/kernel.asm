@@ -855,7 +855,12 @@ net_rx_boundary db 0
 net_rx_next db 0
 net_rx_status db 0
 net_rx_count dw 0
+net_rx_payload_len dw 0
 net_rx_header times 4 db 0
+net_rx_buffer times 1518 db 0
+net_rx_arp dd 0
+net_rx_ipv4 dd 0
+net_rx_other dd 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
@@ -1323,7 +1328,29 @@ ne2k_poll_receive:
     jb .bad_header
     cmp word [net_rx_count], 1522
     ja .bad_header
+    ; Header length includes the four-byte CRC. Copy only the Ethernet
+    ; frame bytes into a bounded kernel buffer before releasing ring pages.
+    movzx eax, word [net_rx_count]
+    sub eax, 4
+    mov [net_rx_payload_len], ax
+    call ne2k_copy_frame
+    jc .copy_failed
     inc dword [net_rx_frames]
+    ; Classify the Ethernet EtherType (bytes 12..13, network byte order).
+    cmp word [net_rx_buffer+12], 0x0608
+    je .arp_frame
+    cmp word [net_rx_buffer+12], 0x0008
+    je .ipv4_frame
+    inc dword [net_rx_other]
+    jmp .advance_ring
+.arp_frame:
+    inc dword [net_rx_arp]
+    jmp .advance_ring
+.ipv4_frame:
+    inc dword [net_rx_ipv4]
+    jmp .advance_ring
+.copy_failed:
+    inc dword [net_rx_dropped]
     jmp .advance_ring
 .bad_header:
     inc dword [net_rx_dropped]
@@ -1348,6 +1375,90 @@ ne2k_poll_receive:
     out dx, al
 .done:
     popad
+    ret
+
+; Copy the current receive-ring packet payload into net_rx_buffer.
+; The NIC's header count includes the four-byte CRC; the payload length
+; therefore excludes those bytes. Word-mode remote DMA may read one padding
+; byte for an odd transfer, which is deliberately not stored.
+ne2k_copy_frame:
+    pushad
+    movzx ebx, word [net_rx_payload_len]
+    cmp ebx, 1518
+    ja .copy_error
+    ; Packet data begins four bytes after its receive-ring page header.
+    mov dx, [net_io_base]
+    add dx, 8
+    mov al, 4
+    out dx, al
+    inc dx
+    mov al, [net_rx_boundary]
+    inc al
+    cmp al, 0x80
+    jb .page_ready
+    mov al, 0x46
+.page_ready:
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0A
+    mov eax, ebx
+    out dx, al
+    inc dx
+    mov al, ah
+    out dx, al
+    mov dx, [net_io_base]
+    mov al, 0x0A
+    out dx, al
+    mov edi, net_rx_buffer
+    mov ecx, ebx
+    shr ecx, 1
+    test ebx, 1
+    jz .word_count_ready
+    inc ecx
+.word_count_ready:
+    test ecx, ecx
+    jz .wait_complete
+    mov dx, [net_io_base]
+    add dx, 0x10
+.read_words:
+    in ax, dx
+    cmp ebx, 1
+    je .last_byte
+    stosw
+    sub ebx, 2
+    loop .read_words
+    jmp .wait_complete
+.last_byte:
+    stosb
+.wait_complete:
+    mov ecx, 100000
+.dma_wait:
+    mov dx, [net_io_base]
+    add dx, 7
+    in al, dx
+    test al, 0x40
+    jnz .dma_done
+    loop .dma_wait
+    jmp .copy_error
+.dma_done:
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x40
+    out dx, al
+    popad
+    clc
+    ret
+.copy_error:
+    ; Abort any timed-out remote DMA operation and acknowledge stale RDC.
+    mov dx, [net_io_base]
+    mov al, 0x21
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x40
+    out dx, al
+    popad
+    stc
     ret
 
 ; Initialize the 8390 core of the NE2000-compatible adapter using PIO.
