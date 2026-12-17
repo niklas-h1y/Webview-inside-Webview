@@ -99,3 +99,10 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Added initial ARP packet validation and request/reply accounting to the receive path. Valid ARP requests are now answered when their target IPv4 address matches the guest's configured address; the guest currently has no configured IPv4 address, so this reply path remains dormant until DHCP assigns one. `netstat` exposes ARP request, reply, and malformed-packet counters. Build and live receive/reply verification are pending.
 
 - Follow-up: changed the polled receive routine to drain up to 16 queued frames per invocation instead of only one. This bounded batch improves burst handling for multi-packet exchanges (such as DHCP) while ensuring a continuous stream cannot monopolize the shell. Build verification is running; live receive traffic is not yet demonstrated.
+
+
+- Follow-up: added IPv4 packet validation (version, IHL, total length, fragmentation policy, and header checksum) and UDP length/port validation for DHCP server-to-client datagrams. Malformed IPv4/UDP packets are counted separately.
+- Added an initial DHCP client. It builds broadcast DHCPDISCOVER and DHCPREQUEST Ethernet/IPv4/UDP/BOOTP frames, computes the IPv4 header checksum, includes the transaction ID/client MAC/requested address/server identifier, and uses variable-length NE2000 transmission. It validates BOOTREPLY identity, transaction ID, client hardware address, DHCP cookie and options, then records the offered IPv4 address, subnet mask, router and DNS server from an ACK.
+- Added the dhcp shell command, expanded ipconfig to show the lease details, and extended netstat with DHCP frame/OFFER/ACK/malformed counters.
+- Added periodic receive-ring polling while the shell is idle (PIT wakeups), so asynchronous network responses can be consumed without repeatedly running netstat.
+- The current kernel assembles within the boot image limit and the Pages build/deployment succeeded. DHCP has not yet been verified in the live guest; milestone 9 remains in progress until a real lease and subsequent end-to-end traffic are confirmed.
