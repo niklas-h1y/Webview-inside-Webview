@@ -63,4 +63,9 @@ gcc -m32 -std=c99 -Wall -Wextra -Werror \
   -Wl,--end-group -o "$WORK/libcss-smoke"
 "$WORK/libcss-smoke"
 
+echo "== i386 archive sizes =="
+du -b "$PREFIX"/lib/*.a
+
+echo "== External symbols required by NetSurf components =="
+nm -u "$PREFIX"/lib/"*.a" 2>/dev/null | awk '/ U / { print $NF }' | sort -u
 echo "NetSurf HTML5 parser, DOM, and CSS libraries built as 32-bit i386 static archives."
