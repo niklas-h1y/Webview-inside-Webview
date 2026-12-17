@@ -304,7 +304,7 @@
       if(g>100&&b>100)return 6;
       return 0;
     }
-    const rgb=text.match(/^rgb\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)$/);
+    const rgb=text.match(/^rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)$/);
     if(rgb)return cssColorIndex("#"+rgb.slice(1).map(v=>Number(v).toString(16).padStart(2,"0")).join(""));
     return null;
   }
@@ -314,8 +314,8 @@
     // Basic embedded/inline CSS color subset.
     const cssRules = [];
     parsed.querySelectorAll("style").forEach((styleNode) => {
-      for (const match of (styleNode.textContent || "").matchAll(/([^{}]+)\\{([^{}]+)\\}/g)) {
-        const color = match[2].match(/(?:^|;)\\s*color\\s*:\\s*([^;]+)/i);
+      for (const match of (styleNode.textContent || "").matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
+        const color = match[2].match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
         if (color) {
           const palette = cssColorIndex(color[1].trim());
           if (palette !== null) cssRules.push({ selector: match[1].trim(), palette });
