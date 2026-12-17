@@ -249,3 +249,12 @@ A milestone is complete only after the guest actually renders or interacts with 
 - NetSurf is a promising C-based candidate because its project includes HTML5 parsing (Hubbub), CSS parsing/selection (LibCSS), DOM (LibDOM), image decoders, and a framebuffer frontend. Its JavaScript integration uses Duktape with generated DOM/CSS bindings.
 - NetSurf's framebuffer frontend is designed to avoid a desktop GUI toolkit, but that does not make the complete browser drop-in freestanding: the core and frontend have platform, filesystem, font, networking, timer, and allocation dependencies that must be audited and ported.
 - The immediate engine spike should build and test isolated parser/layout components first, then measure the dependency and runtime cost before attempting a full browser port. A framebuffer front end is useful architectural evidence, not proof that the complete engine can run in the current kernel.
+
+
+## Freestanding C runtime and heap foundation (implemented; guest verification pending)
+
+- Added a shared C API header at `guest/include/webviewos.h`.
+- Added freestanding `c_memset`, `c_memcpy`, and `c_strlen` routines plus an 8-byte-aligned bump allocator (`c_malloc`) and reset operation (`c_heap_reset`).
+- Reserved physical memory `0x00200000..0x002FFFFF` as a 1 MiB temporary C heap; moved the frame allocator start to `0x00300000` so the regions do not overlap.
+- The C HTML smoke-test now copies its source into the guest heap before parsing, exercising the C memory and allocation layer.
+- This is a temporary arena allocator for parser bring-up, not a general-purpose malloc/free implementation. A reclaiming allocator and broader virtual-memory mapping remain future work.
