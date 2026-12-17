@@ -545,6 +545,16 @@ protected_entry:
     mov eax, [net_arp_invalid]
     call print_hex32
     call newline
+    mov esi, netstat_ipv4_invalid
+    call puts
+    mov eax, [net_ipv4_invalid]
+    call print_hex32
+    call newline
+    mov esi, netstat_dhcp_frames
+    call puts
+    mov eax, [net_dhcp_frames]
+    call print_hex32
+    call newline
     jmp .next
 .arp:
     cmp byte [net_initialized], 0
@@ -920,6 +930,8 @@ netstat_tx_errors db '  Ethernet transmit errors: 0x',0
 netstat_arp_requests db '  ARP requests received: 0x',0
 netstat_arp_replies db '  ARP replies transmitted: 0x',0
 netstat_arp_invalid db '  Invalid ARP packets: 0x',0
+netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0
+netstat_dhcp_frames db '  DHCP UDP frames: 0x',0
 net_arp_sent_text db '  ARP request transmitted for test address 192.0.2.1.',10,0
 net_arp_failed_text db '  ARP request transmission failed.',10,0
 net_rx_frames dd 0
@@ -940,9 +952,13 @@ net_tx_errors dd 0
 net_arp_requests dd 0
 net_arp_replies dd 0
 net_arp_invalid dd 0
+net_ipv4_invalid dd 0
+net_dhcp_frames dd 0
+net_ip_header_len db 0
+net_ip_total_len dw 0
 net_ipv4_configured db 0
 net_ipv4_address dd 0
-net_tx_buffer times 60 db 0
+net_tx_buffer times 600 db 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
@@ -1435,6 +1451,7 @@ ne2k_poll_receive:
     jmp .advance_ring
 .ipv4_frame:
     inc dword [net_rx_ipv4]
+    call ne2k_process_ipv4
     jmp .advance_ring
 .copy_failed:
     inc dword [net_rx_dropped]
@@ -1548,6 +1565,112 @@ ne2k_copy_frame:
     out dx, al
     popad
     stc
+    ret
+
+; Validate IPv4 framing/checksum and classify UDP traffic. The parser
+; rejects fragments for now; DHCP uses unfragmented IPv4/UDP datagrams.
+ne2k_process_ipv4:
+    pushad
+    cmp word [net_rx_payload_len], 34
+    jb .invalid
+    mov al, [net_rx_buffer+14]
+    mov ah, al
+    and al, 0x0F
+    cmp al, 5
+    jb .invalid
+    cmp al, 15
+    ja .invalid
+    shl al, 2
+    mov [net_ip_header_len], al
+    movzx ecx, al
+    mov esi, net_rx_buffer+14
+    call net_checksum_valid
+    jc .invalid
+    mov ax, [net_rx_buffer+16]
+    xchg al, ah
+    mov [net_ip_total_len], ax
+    movzx eax, byte [net_ip_header_len]
+    cmp [net_ip_total_len], ax
+    jb .invalid
+    movzx eax, word [net_rx_payload_len]
+    sub eax, 14
+    cmp [net_ip_total_len], ax
+    ja .invalid
+    ; Only accept IPv4 packets without fragmentation at this stage.
+    mov ax, [net_rx_buffer+20]
+    xchg al, ah
+    and ax, 0x3FFF
+    jnz .invalid
+    cmp byte [net_rx_buffer+23], 17
+    jne .done
+    movzx ebx, byte [net_ip_header_len]
+    lea esi, [net_rx_buffer+14+ebx]
+    mov ax, [esi]
+    xchg al, ah
+    cmp ax, 67
+    jne .done
+    mov ax, [esi+2]
+    xchg al, ah
+    cmp ax, 68
+    jne .done
+    mov ax, [esi+4]
+    xchg al, ah
+    cmp ax, 8
+    jb .invalid
+    movzx eax, byte [net_ip_header_len]
+    add eax, 14
+    movzx edx, ax
+    movzx eax, word [net_ip_total_len]
+    sub eax, edx
+    cmp ax, [esi+4]
+    jb .invalid
+    inc dword [net_dhcp_frames]
+    jmp .done
+.invalid:
+    inc dword [net_ipv4_invalid]
+.done:
+    popad
+    ret
+
+; ESI points to an IPv4 header and ECX is its byte length. Carry is clear
+; only when the one's-complement header checksum verifies to 0xFFFF.
+net_checksum_valid:
+    pushad
+    xor ebx, ebx
+    mov edi, ecx
+    shr ecx, 1
+.sum_words:
+    test ecx, ecx
+    jz .odd_byte
+    movzx edx, byte [esi]
+    shl edx, 8
+    mov dl, [esi+1]
+    add ebx, edx
+    add esi, 2
+    dec ecx
+    jmp .sum_words
+.odd_byte:
+    test edi, 1
+    jz .fold
+    movzx edx, byte [esi]
+    shl edx, 8
+    add ebx, edx
+.fold:
+    mov eax, ebx
+    shr eax, 16
+    and ebx, 0xFFFF
+    add ebx, eax
+    mov eax, ebx
+    shr eax, 16
+    and ebx, 0xFFFF
+    add ebx, eax
+    cmp bx, 0xFFFF
+    popad
+    je .valid
+    stc
+    ret
+.valid:
+    clc
     ret
 
 ; Parse a copied Ethernet/IPv4 ARP packet. Reply only when an IPv4
