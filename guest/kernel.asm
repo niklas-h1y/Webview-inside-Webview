@@ -2939,19 +2939,25 @@ browser_render_begin:
     ret
 
 browser_render_byte:
-    cmp byte [browser_style_state], 0
-    je .style_marker
-    mov bl, [browser_style_state]
+    cmp byte [browser_style_state], 1
+    je .set_text_color
+    cmp byte [browser_style_state], 2
+    je .set_background_color
+    jmp .style_marker
+.set_text_color:
     mov byte [browser_style_state], 0
     cmp al, 7
     ja .done
     movzx eax, al
     mov eax, [browser_color_palette + eax*4]
-    cmp bl, 1
-    jne .set_background
     mov [browser_text_color], eax
     ret
-.set_background:
+.set_background_color:
+    mov byte [browser_style_state], 0
+    cmp al, 7
+    ja .done
+    movzx eax, al
+    mov eax, [browser_color_palette + eax*4]
     mov [browser_background_color], eax
     ret
 .style_marker:
