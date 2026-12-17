@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Link the real HTML5/DOM engine into the freestanding guest C module.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK="${RUNNER_TEMP:-/tmp}/webviewos-netsurf"
+PREFIX="$WORK/install-i386"
+BUILD="$ROOT/build"
+mkdir -p "$BUILD"
+
+for archive in libdom.a libhubbub.a libparserutils.a libwapcaplet.a; do
+  test -s "$PREFIX/lib/$archive"
+done
+
+COMMON_FLAGS=(
+  -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie
+  -fno-stack-protector -fno-asynchronous-unwind-tables
+  -fno-unwind-tables -fno-builtin -ffunction-sections -fdata-sections
+  -Wall -Wextra -Werror
+)
+
+gcc "${COMMON_FLAGS[@]}" -I"$PREFIX/include" \
+  -c "$ROOT/guest/kernel.c" -o "$BUILD/kernel-c.o"
+gcc "${COMMON_FLAGS[@]}" -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
+  -c "$ROOT/guest/netsurf_engine.c" -o "$BUILD/netsurf-engine.o"
+gcc "${COMMON_FLAGS[@]}" \
+  -c "$ROOT/guest/netsurf_runtime.c" -o "$BUILD/netsurf-runtime.o"
+
+gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
+  -fno-stack-protector -fno-builtin \
+  -Wl,-T,"$ROOT/guest/kernel.ld" \
+  -Wl,-Map="$BUILD/kernel-c.map" -Wl,--build-id=none \
+  -o "$BUILD/kernel-c.elf" \
+  "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" \
+  -L"$PREFIX/lib" -Wl,--start-group \
+  -ldom -lhubbub -lparserutils -lwapcaplet -Wl,--end-group -lgcc
+
+grep -Eq '0x00016000[[:space:]]+c_kernel_entry' "$BUILD/kernel-c.map"
+test -z "$(nm -u "$BUILD/kernel-c.elf")"
+objcopy -O binary "$BUILD/kernel-c.elf" "$BUILD/kernel-c.bin"
+size="$(stat -c%s "$BUILD/kernel-c.bin")"
+echo "Linked NetSurf guest C module: $size bytes"
+echo "BSS range:"
+nm -n "$BUILD/kernel-c.elf" | grep -E '__bss_(start|end)'
+test "$size" -gt 0
+test "$size" -le 106496
