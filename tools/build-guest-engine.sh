@@ -35,12 +35,13 @@ gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -L"$PREFIX/lib" -Wl,--start-group \
   -ldom -lhubbub -lparserutils -lwapcaplet -Wl,--end-group -lgcc
 
-grep -Eq '0x00016000[[:space:]]+c_kernel_entry' "$BUILD/kernel-c.map"
+grep -Eq '0x00100000[[:space:]]+c_kernel_entry' "$BUILD/kernel-c.map"
 test -z "$(nm -u "$BUILD/kernel-c.elf")"
 objcopy -O binary "$BUILD/kernel-c.elf" "$BUILD/kernel-c.bin"
 size="$(stat -c%s "$BUILD/kernel-c.bin")"
-echo "Linked NetSurf guest C module: $size bytes"
+echo "Linked NetSurf guest C module: $size bytes (padded to 512 KiB for relocation)"
 echo "BSS range:"
 nm -n "$BUILD/kernel-c.elf" | grep -E '__bss_(start|end)'
 test "$size" -gt 0
-test "$size" -le 106496
+test "$size" -le 524288
+truncate -s 524288 "$BUILD/kernel-c.bin"
