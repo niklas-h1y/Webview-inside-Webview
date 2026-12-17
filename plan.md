@@ -174,3 +174,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - The guest renderer supports normal (1x) and enlarged (2x) glyphs; 2x glyphs are drawn as doubled pixels in the actual VBE framebuffer.
 - Line height and cursor advance follow the active glyph scale.
 - This remains a deliberately small CSS subset: sizes map to 1x or 2x rather than arbitrary browser typography.
+
+
+## Guest framebuffer scrolling
+
+- Replaced the browser renderer's end-of-screen clear-and-wrap behavior with guest-side framebuffer scrolling.
+- When the active 8x8 or 16x16 font line reaches the bottom, the framebuffer is shifted upward by one line and the newly exposed bottom rows are cleared.
+- Added a long demo section to exercise scrolling during page rendering.
+- This is vertical document scrolling within the guest display; touch/drag scrolling and scrollbars are not implemented yet.
