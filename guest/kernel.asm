@@ -1482,10 +1482,10 @@ collect_e820:
     ret
 
 [BITS 32]
-; Select a usable E820 region extending beyond 2 MiB. The first 2 MiB are
-; reserved for the boot environment, kernel, stack, VGA, and page tables.
+; Select a usable E820 region extending beyond 3 MiB. The first 3 MiB are
+; reserved for boot/kernel structures, page tables, and the temporary C heap.
 memory_init:
-    mov dword [frame_next], 0x00200000
+    mov dword [frame_next], 0x00300000
     mov dword [frame_limit], 0
     mov esi, 0x5000
     movzx ecx, word [memory_map_count]
