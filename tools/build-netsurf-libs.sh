@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK="${RUNNER_TEMP:-/tmp}/webviewos-netsurf"
-PREFIX="$WORK/install"
+PREFIX="$WORK/install-i386"
 mkdir -p "$WORK" "$PREFIX"
 
 clone() {
@@ -26,14 +26,15 @@ clone libcss
 
 for library in libwapcaplet libparserutils libhubbub libcss; do
   echo "== Building $library =="
-  make -C "$WORK/$library" PREFIX="$PREFIX" install
+  make -C "$WORK/$library" PREFIX="$PREFIX" OPTCFLAGS="-m32" install
 done
 
 for archive in libwapcaplet.a libparserutils.a libhubbub.a libcss.a; do
   test -s "$PREFIX/lib/$archive"
-  echo "Built $PREFIX/lib/$archive"
+  objdump -f "$PREFIX/lib/$archive" | grep -q "file format elf32-i386"
+  echo "Built i386 $PREFIX/lib/$archive"
 done
 
 test -s "$PREFIX/include/hubbub/parser.h"
 test -s "$PREFIX/include/libcss/libcss.h"
-echo "NetSurf HTML5 parser and CSS libraries built successfully."
+echo "NetSurf HTML5 parser and CSS libraries built as 32-bit i386 static archives."
