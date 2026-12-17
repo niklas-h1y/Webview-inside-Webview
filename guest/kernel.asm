@@ -1617,13 +1617,14 @@ ne2k_process_ipv4:
     xchg al, ah
     cmp ax, 8
     jb .invalid
+    movzx ebx, ax
     movzx eax, byte [net_ip_header_len]
     add eax, 14
     movzx edx, ax
     movzx eax, word [net_ip_total_len]
     sub eax, edx
-    cmp ax, [esi+4]
-    jb .invalid
+    cmp ebx, eax
+    ja .invalid
     inc dword [net_dhcp_frames]
     jmp .done
 .invalid:
