@@ -270,11 +270,48 @@
     });
   }
 
-  async function sendGuestPage(html, sequence) {
-    const ascii = html.replace(/[^\x00-\x7F]/g, "?");
+  function extractGuestDocument(source) {
+    const parsed = new DOMParser().parseFromString(source, "text/html");
+    parsed.querySelectorAll("script, style, noscript, template, svg, canvas").forEach((node) => node.remove());
+    const blocks = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
+    const output = [];
+    function addText(value) {
+      if (value) output.push(value.replace(/[\\t\\r\\n ]+/g, " "));
+    }
+    function visit(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        addText(node.nodeValue);
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName;
+      if (tag === "BR" || tag === "HR") output.push("\\n");
+      if (blocks.has(tag)) output.push("\\n");
+      if (tag === "LI") output.push("* ");
+      if (tag === "IMG") {
+        const alt = node.getAttribute("alt");
+        if (alt) addText("[Image: " + alt + "]");
+      }
+      const start = output.length;
+      for (const child of node.childNodes) visit(child);
+      if (/^H[1-6]$/.test(tag)) {
+        for (let i = start; i < output.length; i++) output[i] = output[i].toUpperCase();
+      }
+      if (blocks.has(tag)) output.push("\\n");
+    }
+    visit(parsed.body || parsed.documentElement);
+    return output.join("")
+      .replace(/[ \\t]+\\n/g, "\\n")
+      .replace(/\\n[ \\t]+/g, "\\n")
+      .replace(/\\n{3,}/g, "\\n\\n")
+      .trim();
+  }
+
+  async function sendGuestPage(documentText, sequence) {
+    const ascii = documentText.replace(/[^\\x00-\\x7F]/g, "?");
     const bytes = new TextEncoder().encode(ascii);
-    if (bytes.length > 65535) throw new Error("Page is too large for the current guest HTML transfer limit.");
-    const header = "\x02" + bytes.length.toString(16).toUpperCase().padStart(4, "0") + "\n";
+    if (bytes.length > 65535) throw new Error("Page is too large for the current guest renderer limit.");
+    const header = "\\x02" + bytes.length.toString(16).toUpperCase().padStart(4, "0") + "\\n";
     emulator.serial0_send(header);
     for (let offset = 0; offset < bytes.length; offset += 8) {
       if (sequence !== pageLoadSequence) return;
@@ -287,17 +324,15 @@
   async function loadGuestPage(url) {
     const sequence = ++pageLoadSequence;
     setStatus("Loading page", "loading");
-    appendSerial("[WebViewOS] Fetching " + url + "\n");
+    appendSerial("[WebViewOS] Fetching " + url + "\\n");
     const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
     if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
     const source = await response.text();
-    const parsed = new DOMParser().parseFromString(source, "text/html");
-    parsed.querySelectorAll("script, style, noscript").forEach((node) => node.remove());
-    const body = parsed.body ? parsed.body.innerHTML : source;
+    const documentText = extractGuestDocument(source);
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
-    await sendGuestPage(body, sequence);
-    appendSerial("[WebViewOS] Sent " + new TextEncoder().encode(body).length + " HTML bytes to the guest renderer.\n");
+    await sendGuestPage(documentText, sequence);
+    appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(documentText).length + " formatted text bytes to the guest display.\\n");
   }
 
   function navigate(url, addHistory = true) {
