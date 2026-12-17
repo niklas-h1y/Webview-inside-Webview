@@ -258,3 +258,12 @@ A milestone is complete only after the guest actually renders or interacts with 
 - Reserved physical memory `0x00200000..0x002FFFFF` as a 1 MiB temporary C heap; moved the frame allocator start to `0x00300000` so the regions do not overlap.
 - The C HTML smoke-test now copies its source into the guest heap before parsing, exercising the C memory and allocation layer.
 - This is a temporary arena allocator for parser bring-up, not a general-purpose malloc/free implementation. A reclaiming allocator and broader virtual-memory mapping remain future work.
+
+
+## NetSurf native engine component bring-up (in progress)
+
+- Added a reproducible GitHub Actions build for NetSurf's upstream `libwapcaplet`, `libparserutils`, `libhubbub`, and `libcss` components, with 32-bit i386 static archives built using the guest architecture's compiler mode.
+- Added `tools/hubbub-smoke.c` and run it as a 32-bit executable against the built libraries. CI verified that Hubbub tokenizes the HTML test's headings, paragraphs, containers, list items, line breaks, horizontal rules, emphasis tags, and decodes `&amp;`, `&lt;`, and `&gt;` character references.
+- The first build exposed a missing `gperf` generator dependency; it was added. The i386 build then exposed missing 32-bit libc development headers; `gcc-multilib` and `libc6-dev-i386` were added. The subsequent i386 parser/CSS build and smoke test passed.
+- The upstream libraries are currently build artifacts in CI only. They are **not yet linked into the guest kernel** and the guest still uses its small tokenizer. Next work is to bring in LibDOM, connect Hubbub's tree builder to a DOM, resolve CSS styles, implement layout/painting, and then port the required runtime/memory interfaces into the guest.
+- This is a staged engine integration, not yet a browser replacement. The existing browser UI and current guest renderer remain intact while the native engine is developed.
