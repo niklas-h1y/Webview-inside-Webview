@@ -37,4 +37,12 @@ done
 
 test -s "$PREFIX/include/hubbub/parser.h"
 test -s "$PREFIX/include/libcss/libcss.h"
+
+gcc -m32 -std=c99 -Wall -Wextra -Werror \
+  -I"$PREFIX/include" "$ROOT/tools/hubbub-smoke.c" \
+  -L"$PREFIX/lib" -Wl,--start-group \
+  -lhubbub -lparserutils -lwapcaplet -Wl,--end-group \
+  -o "$WORK/hubbub-smoke"
+"$WORK/hubbub-smoke"
+
 echo "NetSurf HTML5 parser and CSS libraries built as 32-bit i386 static archives."
