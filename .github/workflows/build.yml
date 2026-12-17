@@ -33,10 +33,10 @@ jobs:
           mkdir -p build iso v86
           nasm -f bin guest/boot.asm -o build/boot.bin
           nasm -f bin guest/kernel.asm -o build/kernel-nasm.bin
-          gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \\
-            -fno-stack-protector -fno-asynchronous-unwind-tables \\
+          gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \
+            -fno-stack-protector -fno-asynchronous-unwind-tables \
             -fno-unwind-tables -fno-builtin -c guest/kernel.c -o build/kernel-c.o
-          ld -m elf_i386 -Ttext 0x16000 --oformat binary \\
+          ld -m elf_i386 -Ttext 0x16000 --oformat binary \
             -e c_kernel_probe -o build/kernel-c.bin build/kernel-c.o
           test "$(stat -c%s build/boot.bin)" -eq 512
           test "$(stat -c%s build/kernel-nasm.bin)" -le 24576
