@@ -58,7 +58,7 @@ self.addEventListener("fetch", (event) => {
   // use_parts is enabled, so checking only linux.iso leaves stale guest
   // kernels in the service-worker cache after a Pages deployment.
   const isGuestImage = url.pathname === ISO_PATH ||
-    /\\/iso\\/linux-\\d+-\\d+\\.iso$/.test(url.pathname);
+    /\/iso\/linux-\d+-\d+\.iso$/.test(url.pathname);
   if (isGuestImage || request.headers.has("Range")) {
     event.respondWith(fetch(request));
     return;
