@@ -981,7 +981,7 @@ gfx_put_char:
     sub edx, eax
     mov [gfx_cursor_y], edx
 .horizontal_ready:
-    movzx ebx, al
+    movzx ebx, byte [esp+28]
     shl ebx, 3
     add ebx, 0x7000
     xor ebp, ebp
