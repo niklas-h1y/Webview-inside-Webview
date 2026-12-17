@@ -849,7 +849,9 @@ newline:
     cmp byte [vbe_mode_active], 0
     je .text_newline
     mov dword [gfx_cursor_x], 0
-    add dword [gfx_cursor_y], 8
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    add [gfx_cursor_y], eax
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .newline_done
@@ -883,19 +885,31 @@ gfx_put_char:
     mov [gfx_glyph_row], dl
     xor ecx, ecx
 .column:
+    test byte [gfx_glyph_row], 0x80
+    setnz byte [gfx_pixel_foreground]
+    mov byte [gfx_scale_y], 0
+.scale_y:
+    mov byte [gfx_scale_x], 0
+.scale_x:
     mov eax, [gfx_framebuffer]
-    mov edx, ebp
+    movzx edx, byte [browser_font_scale]
+    imul edx, ebp
     add edx, [gfx_cursor_y]
+    movzx esi, byte [gfx_scale_y]
+    add edx, esi
     imul edx, [gfx_pitch]
-    mov esi, [gfx_cursor_x]
-    add esi, ecx
+    movzx esi, byte [browser_font_scale]
+    imul esi, ecx
+    add esi, [gfx_cursor_x]
+    movzx edi, byte [gfx_scale_x]
+    add esi, edi
     movzx edi, byte [gfx_bpp]
     shr edi, 3
     imul esi, edi
     add edx, esi
     add eax, edx
-    test byte [gfx_glyph_row], 0x80
-    jz .background
+    cmp byte [gfx_pixel_foreground], 0
+    je .background
     cmp byte [gfx_bpp], 32
     jne .foreground24
     mov edx, [browser_text_color]
@@ -919,6 +933,14 @@ gfx_put_char:
     shr edx, 16
     mov byte [eax+2], dl
 .pixel_done:
+    inc byte [gfx_scale_x]
+    mov al, [browser_font_scale]
+    cmp [gfx_scale_x], al
+    jb .scale_x
+    inc byte [gfx_scale_y]
+    mov al, [browser_font_scale]
+    cmp [gfx_scale_y], al
+    jb .scale_y
     shl byte [gfx_glyph_row], 1
     inc ecx
     cmp ecx, 8
@@ -926,12 +948,17 @@ gfx_put_char:
     inc ebp
     cmp ebp, 8
     jb .row
-    add dword [gfx_cursor_x], 8
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    add [gfx_cursor_x], eax
     mov eax, [gfx_cursor_x]
     cmp eax, [gfx_width]
     jb .done
     mov dword [gfx_cursor_x], 0
     add dword [gfx_cursor_y], 8
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    add [gfx_cursor_y], eax
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .done
@@ -1181,6 +1208,10 @@ browser_tag_closing db 0
 browser_style_state db 0
 browser_text_color dd 0x00FFFFFF
 browser_background_color dd 0
+browser_font_scale db 1
+gfx_scale_x db 0
+gfx_scale_y db 0
+gfx_pixel_foreground db 0
 browser_color_palette dd 0x00000000, 0x00FF5555, 0x0055FF55, 0x00FFFF55, 0x005588FF, 0x00FF55FF, 0x0055FFFF, 0x00FFFFFF
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
@@ -2934,6 +2965,7 @@ browser_render_begin:
     mov byte [browser_style_state], 0
     mov dword [browser_text_color], 0x00FFFFFF
     mov dword [browser_background_color], 0
+    mov byte [browser_font_scale], 1
     mov esi, webview_page_header
     call puts
     ret
@@ -2943,6 +2975,8 @@ browser_render_byte:
     je .set_text_color
     cmp byte [browser_style_state], 2
     je .set_background_color
+    cmp byte [browser_style_state], 3
+    je .set_font_scale
     jmp .style_marker
 .set_text_color:
     mov byte [browser_style_state], 0
@@ -2960,15 +2994,28 @@ browser_render_byte:
     mov eax, [browser_color_palette + eax*4]
     mov [browser_background_color], eax
     ret
+.set_font_scale:
+    mov byte [browser_style_state], 0
+    cmp al, 2
+    ja .done
+    cmp al, 1
+    jb .done
+    mov [browser_font_scale], al
+    ret
 .style_marker:
     cmp al, 0x1C
     je .text_style_marker
     cmp al, 0x1D
+    je .background_style_marker
+    cmp al, 0x1E
     jne .normal_byte
-    mov byte [browser_style_state], 2
+    mov byte [browser_style_state], 3
     ret
 .text_style_marker:
     mov byte [browser_style_state], 1
+    ret
+.background_style_marker:
+    mov byte [browser_style_state], 2
     ret
 .normal_byte:
     cmp al, 10
