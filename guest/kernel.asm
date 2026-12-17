@@ -1327,6 +1327,10 @@ ne2k_poll_receive:
     pushad
     cmp byte [net_initialized], 0
     je .done
+    ; Drain a bounded batch so bursts do not leave the receive ring backed up.
+    ; The budget prevents a continuous stream from starving the shell.
+    mov ebp, 16
+.poll_again:
     ; Read CURR from register page one.
     mov dx, [net_io_base]
     mov al, 0x62
@@ -1456,6 +1460,8 @@ ne2k_poll_receive:
     mov dx, [net_io_base]
     add dx, 3
     out dx, al
+    dec ebp
+    jnz .poll_again
 .done:
     popad
     ret
