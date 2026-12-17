@@ -651,6 +651,7 @@ protected_entry:
     call puts
     jmp .next
 .webview:
+    mov byte [webview_mode], 1
     cmp byte [vbe_mode_active], 0
     je .webview_text_only
     call gfx_clear
@@ -679,6 +680,7 @@ protected_entry:
     call puts
     jmp .next
 .webview_exit:
+    mov byte [webview_mode], 0
     mov esi, webview_exit_done
     call puts
     jmp .next
@@ -785,6 +787,12 @@ protected_entry:
     mov edi, 0xB8000
 .next:
     mov byte [input_length], 0
+    cmp byte [webview_mode], 0
+    je .normal_prompt
+    mov esi, webview_prompt
+    call puts
+    jmp .shell
+.normal_prompt:
     mov esi, prompt
     call puts
     jmp .shell
@@ -1122,6 +1130,8 @@ webview_engine_text db '  Browser engine: not integrated yet.',10,0
 webview_status_text db '  This is the real guest display test surface, not a simulated web page.',10,0
 webview_exit_text db '  Type exit to return to the shell prompt.',10,0
 webview_exit_done db '  Returned to WebViewOS shell.',10,0
+webview_prompt db '  webview> ',0
+webview_mode db 0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
