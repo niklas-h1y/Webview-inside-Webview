@@ -271,6 +271,22 @@
     });
   }
 
+  function renderPageLinks() {
+    const panel = $("page_links");
+    const container = $("page_link_buttons");
+    container.replaceChildren();
+    activePageLinks.forEach((link, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = (index + 1) + ". " + link.label;
+      button.title = link.url;
+      button.setAttribute("aria-label", "Open link " + (index + 1) + ": " + link.label);
+      button.addEventListener("click", () => navigate(link.url));
+      container.appendChild(button);
+    });
+    panel.hidden = activePageLinks.length === 0;
+  }
+
   function extractGuestDocument(source, baseUrl) {
     const parsed = new DOMParser().parseFromString(source, "text/html");
     parsed.querySelectorAll("script, style, noscript, template, svg, canvas").forEach((node) => node.remove());
@@ -362,6 +378,7 @@
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
     activePageLinks = document.links;
+    renderPageLinks();
     await sendGuestPage(document.text, sequence);
     appendSerial("[WebViewOS] Transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
   }
@@ -373,6 +390,8 @@
       return;
     }
     $("address").value = normalized;
+    activePageLinks = [];
+    renderPageLinks();
     if (addHistory) {
       addressHistory.splice(historyIndex + 1);
       addressHistory.push(normalized);
