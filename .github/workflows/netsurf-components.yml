@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "tools/build-netsurf-libs.sh"
+      - "tools/build-guest-engine.sh"
       - "tools/hubbub-smoke.c"
       - "tools/libdom-smoke.c"
       - "tools/libcss-smoke.c"
@@ -31,6 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tools/build-netsurf-libs.sh
+          bash tools/build-guest-engine.sh
           gcc -m32 -std=c99 -O2 -Wall -Wextra -Werror \
             tests/netsurf-runtime-smoke.c -o /tmp/netsurf-runtime-smoke
           /tmp/netsurf-runtime-smoke
