@@ -13,9 +13,15 @@ typedef struct {
 
 static bool name_is(const dom_string *name, const char *literal)
 {
+    const uint8_t *data = dom_string_data(name);
     size_t n = strlen(literal);
-    return dom_string_byte_length(name) == n &&
-           memcmp(dom_string_data(name), literal, n) == 0;
+    if (dom_string_byte_length(name) != n) return false;
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t ch = data[i];
+        if (ch >= 'A' && ch <= 'Z') ch = (uint8_t)(ch + ('a' - 'A'));
+        if (ch != (uint8_t)literal[i]) return false;
+    }
+    return true;
 }
 
 static enum dom_walk_cmd count_elements(enum dom_walk_stage stage,
