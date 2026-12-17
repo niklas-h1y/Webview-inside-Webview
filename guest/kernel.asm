@@ -340,6 +340,10 @@ protected_entry:
     mov ebp, cmd_net
     call match_command
     jnc .net
+    mov esi, input_buffer
+    mov ebp, cmd_ipconfig
+    call match_command
+    jnc .ipconfig
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -411,9 +415,20 @@ protected_entry:
     call pci_find_ne2k
     cmp byte [net_found], 0
     je .net_missing
+    call ne2k_init
+    cmp byte [net_initialized], 0
+    je .net_init_failed
+    mov esi, net_init_text
+    call puts
+    jmp .net_report
+.net_init_failed:
+    mov esi, net_init_failed_text
+    call puts
+.net_report:
     mov esi, net_found_text
     call puts
     mov eax, [net_bar0]
+    and eax, 0xFFFFFFFC
     call print_hex32
     call newline
     mov esi, net_irq_text
@@ -421,6 +436,36 @@ protected_entry:
     movzx eax, byte [net_irq]
     call print_hex32
     call newline
+    jmp .next
+.ipconfig:
+    cmp byte [net_initialized], 0
+    jne .ipconfig_ready
+    call pci_find_ne2k
+    cmp byte [net_found], 0
+    je .net_missing
+    call ne2k_init
+.ipconfig_ready:
+    cmp byte [net_initialized], 0
+    je .net_init_failed
+    mov esi, ipconfig_header
+    call puts
+    mov esi, ipconfig_mac
+    call puts
+    mov ecx, 6
+.mac_loop:
+    movzx eax, byte [net_mac + ecx - 1]
+    push ecx
+    call print_hex8
+    pop ecx
+    dec ecx
+    jz .mac_done
+    mov al, ':'
+    call console_putc
+    jmp .mac_loop
+.mac_done:
+    call newline
+    mov esi, ipconfig_ipv4_pending
+    call puts
     jmp .next
 .net_missing:
     mov esi, net_missing_text
@@ -751,7 +796,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -764,12 +809,23 @@ fs_not_found db '  File not found. Use ls to list files.',10,0
 cmd_ls db 'ls',0
 cmd_cat db 'cat',0
 cmd_net db 'net',0
+cmd_ipconfig db 'ipconfig',0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
+net_init_text db '  NE2000 initialized; receive ring configured.',10,0
+net_init_failed_text db '  NE2000 initialization failed; check PCI I/O BAR.',10,0
 net_missing_text db '  NE2000-compatible PCI adapter not found.',10,0
+ipconfig_header db '  WebViewOS network configuration',10,0
+ipconfig_mac db '  MAC address: ',0
+ipconfig_ipv4_pending db '  IPv4 address: not configured (DHCP not implemented yet).',10,0
 net_found db 0
+net_initialized db 0
 net_bar0 dd 0
+net_io_base dw 0
+net_reset_value db 0
 net_irq db 0
+net_mac times 6 db 0
+net_dma_status db 0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
@@ -990,6 +1046,35 @@ print_hex32:
     ret
 
  
+; Print the low byte of EAX as two hexadecimal digits.
+print_hex8:
+    push ebx
+    push ecx
+    mov ebx, eax
+    mov ecx, 2
+.hex8_digit:
+    rol bl, 4
+    movzx eax, bl
+    and eax, 0x0F
+    mov al, [hex_digits + eax]
+    call console_putc
+    loop .hex8_digit
+    pop ecx
+    pop ebx
+    ret
+
+; Output AL through the currently active console.
+console_putc:
+    cmp byte [vbe_mode_active], 0
+    jne .graphics
+    mov ah, 0x07
+    mov [edi], ax
+    add edi, 2
+    ret
+.graphics:
+    call gfx_put_char
+    ret
+
 ; Scan PCI bus 0 for the v86-emulated Realtek RTL8029/NE2000-compatible NIC.
 ; PCI configuration mechanism #1 uses ports 0xCF8 (address) and 0xCFC (data).
 pci_find_ne2k:
@@ -1095,6 +1180,171 @@ interrupts_init:
     out 0x21, al
     mov al, 0xFF
     out 0xA1, al
+    ret
+
+; Initialize the 8390 core of the NE2000-compatible adapter using PIO.
+; The PROM is read with remote DMA; on a 16-bit NE2000, MAC octets are
+; stored in alternating bytes in the first twelve PROM bytes.
+ne2k_init:
+    mov byte [net_initialized], 0
+    mov dx, 0xCF8
+    mov eax, 0x80000004
+    out dx, eax
+    mov dx, 0xCFC
+    in ax, dx
+    or ax, 1
+    out dx, ax
+
+    mov dx, [net_bar0]
+    and dx, 0xFFFC
+    mov [net_io_base], dx
+    ; Reset the adapter and give the reset logic time to settle.
+    mov dx, [net_io_base]
+    add dx, 0x1F
+    in al, dx
+    mov [net_reset_value], al
+    out dx, al
+    mov ecx, 100000
+.reset_wait:
+    loop .reset_wait
+
+    ; Stop NIC, select page zero, and initiate a 12-byte PROM remote read.
+    mov dx, [net_io_base]
+    mov al, 0x21
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0A
+    mov al, 12
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x08
+    xor al, al
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    mov dx, [net_io_base]
+    mov al, 0x0A
+    out dx, al
+    ; Wait boundedly for remote-DMA completion.
+    mov ecx, 1000000
+.dma_wait:
+    mov dx, [net_io_base]
+    add dx, 0x07
+    in al, dx
+    test al, 0x40
+    jnz .dma_ready
+    loop .dma_wait
+    jmp .failed
+.dma_ready:
+    mov dx, [net_io_base]
+    add dx, 0x10
+    xor ebx, ebx
+.read_prom:
+    in al, dx
+    test bl, 1
+    jnz .skip_mac_byte
+    movzx edi, bl
+    shr edi, 1
+    mov [net_mac + edi], al
+.skip_mac_byte:
+    inc bl
+    cmp bl, 12
+    jb .read_prom
+
+    ; Program the receive ring and station address.
+    mov dx, [net_io_base]
+    mov al, 0x21
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0E
+    mov al, 0x49
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0C
+    xor al, al
+    out dx, al
+    inc dx
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0C
+    mov al, 0x20
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0D
+    mov al, 0x02
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x01
+    mov al, 0x46
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x02
+    mov al, 0x80
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x03
+    mov al, 0x45
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x04
+    mov al, 0x40
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x07
+    mov al, 0xFF
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0F
+    xor al, al
+    out dx, al
+
+    ; Switch to page one, set PAR/CURR and clear multicast filter.
+    mov dx, [net_io_base]
+    mov al, 0x61
+    out dx, al
+    mov ecx, 6
+    xor ebx, ebx
+.set_mac:
+    mov dx, [net_io_base]
+    add dx, 1
+    mov al, [net_mac + ebx]
+    out dx, al
+    inc ebx
+    loop .set_mac
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x46
+    out dx, al
+    mov ecx, 8
+    mov ebx, 8
+.clear_mcast:
+    mov dx, [net_io_base]
+    add dx, 8
+    mov al, 0
+    out dx, al
+    inc ebx
+    loop .clear_mcast
+
+    ; Start NIC with broadcast reception; keep interrupts masked until IRQ
+    ; handling is wired into the kernel's PIC/IDT.
+    mov dx, [net_io_base]
+    mov al, 0x22
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0C
+    mov al, 0x04
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0D
+    xor al, al
+    out dx, al
+    mov byte [net_initialized], 1
+    ret
+.failed:
     ret
 
 ; EAX = handler address, EBX = IDT vector.
