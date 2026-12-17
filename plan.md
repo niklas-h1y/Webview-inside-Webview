@@ -12,9 +12,12 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
 - [x] **7. Storage and filesystems** — implement a read-only in-memory VFS catalogue with path-aware file lookup, ls, and cat; verify both built-in files from the live graphics shell.
 - [x] **8. Network interface bring-up** — detect and initialize v86's emulated NE2000 adapter, read its MAC address, and configure its receive ring (guest-verified: `net` reports successful initialization).
-- [ ] **9. Network protocols** *(in progress)* — implement packet reception, ARP, IPv4, DHCP, DNS, TCP, and HTTP so the guest can exchange web traffic.
-- [ ] **10. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
-- [ ] **11. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
+- [ ] **9. Guest networking foundation** *(in progress; not yet end-to-end verified)* — establish reliable guest packet I/O and determine a practical HTTP/HTTPS transport. The existing NE2000 driver and protocol experiments are not proof of working Internet access.
+- [ ] **10. C/C++ development foundation** — add a freestanding 32-bit C toolchain, kernel C runtime/ABI, linker integration, and a small C module called from the assembly kernel. Add C++ only after constructors, exceptions/RTTI policy, and runtime support are deliberately defined.
+- [ ] **11. Browser-engine feasibility spike** — evaluate lightweight, embeddable engines against the actual 32-bit x86/v86 constraints. Prototype one engine's parser/layout/render pipeline before choosing a port. Prefer reusing an existing engine over writing a complete engine from scratch.
+- [ ] **12. Native guest browser surface** — keep the current PWA browser UI, but replace the text-extraction bridge progressively with a guest-side document model, layout, font and image rendering, and hit-testing in the guest framebuffer.
+- [ ] **13. Browser interaction and web platform** — connect PS/2 mouse and keyboard to links, buttons, forms, scrolling, focus, and text input; add image decoding, CSS, JavaScript, storage, cookies, TLS, and navigation in staged, testable increments.
+- [ ] **14. Compatibility and security** — test representative sites and document unsupported features. Aim for broad compatibility, but do not promise every site: authentication, DRM, browser security policies, modern APIs, and resource limits can still prevent some pages from working.
 
 ## Milestone 4 implementation details
 
@@ -51,9 +54,46 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - Guest verification: the supplied seventeenth screenshot shows cat /SYSTEM/INFO.TXT printing the system information (32-bit protected mode, VBE linear framebuffer, read-only in-memory VFS) and returning to the prompt without errors.
 - This is an in-memory read-only VFS, not disk-backed storage. HTML asset loading, directory traversal, file creation, and writable storage are future work.
 
-## Browser milestone strategy
+## Browser product direction
 
-The first visible browser milestone is a small HTML page rendered by an integrated engine, not a complete modern browser written from scratch. A production browser engine is far too large to recreate realistically in assembly. The OS can remain assembly-first while a suitable engine and supporting runtime are integrated as separate components.
+The product goal is a browser-like experience inside WebViewOS: keep the current PWA browser interface and guest viewport, let the user navigate to ordinary website URLs, and render pages as actual webpages rather than extracting their text into a terminal-like view.
+
+The current browser UI is considered good and should be preserved. Work should focus on replacing the implementation behind it, not redesigning the address bar, controls, diagnostics, or overall layout.
+
+A standalone browser navigation model avoids iframe embedding restrictions such as a site's frame-ancestors or X-Frame-Options policy. It does **not** remove normal browser constraints: HTTPS/TLS, authentication, cookies, CORS for host-side fetches, site security checks, DRM, browser APIs, and resource limits still matter. The long-term target is broad compatibility, not a guarantee that every website will work.
+
+### Architecture decision
+
+- Keep the existing NASM boot path and low-level x86 hardware code. Assembly remains responsible for bootstrapping, interrupt entry/exit, and hardware-specific routines where appropriate.
+- Introduce freestanding 32-bit C as the primary language for new kernel subsystems and browser support code. Add a cross-compiler and linker flow, define calling conventions and memory/runtime interfaces, and prove mixed NASM/C calls with a small guest test before porting larger components.
+- Treat C++ as a later, deliberate option. Before using it, define the ABI and support policy for global constructors, allocation, exceptions, RTTI, and standard-library dependencies. Do not imply that installing a compiler alone provides a usable C++ runtime.
+- Prefer integrating an established lightweight browser engine or reusable engine components. Do not attempt to recreate a modern browser in assembly or build a complete engine from scratch as the first approach.
+- Keep the PWA as the launcher, browser chrome, static asset host, and diagnostics surface. The guest framebuffer remains the target for native guest page rendering and input.
+- Keep the existing host DOM/text adapter only as a temporary compatibility/demo path. It is not the final browser architecture.
+
+### Browser engine evaluation
+
+The first engine task is a time-boxed feasibility spike, not an immediate large port. Evaluate candidate engines for:
+- 32-bit x86 support and realistic memory/CPU use under v86.
+- Ability to build without a full desktop Linux/Windows/macOS environment.
+- Portability of the platform layer: framebuffer output, timers, memory allocation, files, networking, and input.
+- HTML parsing and CSS layout maturity; font and image support.
+- JavaScript availability and its runtime cost.
+- License, maintenance status, build complexity, and dependency footprint.
+
+A lightweight C engine such as NetSurf is a candidate to investigate, not a preselected dependency or a claim of modern-site compatibility. Large desktop engines (for example Chromium-class engines) are not assumed to be practical inside this 32-bit emulated guest. Record build results and blockers before choosing an engine.
+
+### Browser implementation sequence
+
+1. **C toolchain proof:** compile and link a tiny freestanding i386 C module with the existing NASM kernel; call it from the guest and verify output.
+2. **Runtime/platform layer:** provide the minimum C library/runtime primitives, allocator hooks, clock/timer, framebuffer surface, file/resource access, and a clean platform API.
+3. **Engine spike:** build or cross-compile one candidate parser/layout engine in isolation; measure image size, RAM use, and execution time under v86.
+4. **Guest rendering:** render a controlled HTML/CSS test page directly into the guest framebuffer, with no host-side text extraction. Add glyph/font metrics, boxes, backgrounds, borders, and image surfaces incrementally.
+5. **Input and navigation:** map guest mouse coordinates and button transitions to page hit-testing; support links, focus, text inputs, forms, keyboard events, and scrolling.
+6. **Networking and web platform:** connect the engine to a reliable URL loader and then add HTTP/HTTPS, TLS certificate validation, redirects, cookies, cache, image/font resources, and JavaScript according to the chosen engine's capabilities.
+7. **Compatibility testing:** use a fixed suite of simple static pages first, then CSS-heavy pages, forms, and JavaScript sites. Track failures by feature and keep the PWA diagnostics useful.
+
+A milestone is complete only after the guest actually renders or interacts with the feature and the result is verified. A successful compile, downloaded source archive, host-side preview, or text-only extraction is not evidence that the guest browser engine works.
 
 ## Current implementation notes
 
@@ -182,3 +222,13 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - When the active 8x8 or 16x16 font line reaches the bottom, the framebuffer is shifted upward by one line and the newly exposed bottom rows are cleared.
 - Added a long demo section to exercise scrolling during page rendering.
 - This is vertical document scrolling within the guest display; touch/drag scrolling and scrollbars are not implemented yet.
+
+
+## Current browser status and immediate next work
+
+- The existing browser UI is retained. The PWA fetches or retrieves page content, converts it to a simplified text/markup representation, and transfers it over COM1 to the guest renderer.
+- The guest renderer supports bitmap text, a small color/background/font-size subset, automatic framebuffer scrolling, and basic extracted-link navigation. This is a useful prototype and should remain available while the native engine is developed.
+- The current bridge is **not** a full browser: it does not provide normal CSS layout, reliable images, page JavaScript, standards-compliant form controls, or general-purpose native website interaction. Reader/host-fetch fallbacks are workarounds for some CORS cases, not a substitute for guest networking.
+- The PS/2 mouse input path has been added but still needs live verification and subsequent cursor/hit-testing work. Do not mark mouse-driven webpage interaction complete until a guest click activates a rendered link or control.
+- The immediate next engineering task is the C toolchain proof-of-concept. Do not expand the text adapter with more cosmetic rules as a substitute for the engine work.
+- The first native-engine acceptance test should be a locally bundled, deterministic HTML page rendered in the guest framebuffer with real element layout (heading, paragraph, link, colored block, and image placeholder). Once that works, move to a simple externally loaded page.
