@@ -1637,6 +1637,9 @@ ne2k_process_ipv4:
     jb .invalid
     mov al, [net_rx_buffer+14]
     mov ah, al
+    and ah, 0xF0
+    cmp ah, 0x40
+    jne .invalid
     and al, 0x0F
     cmp al, 5
     jb .invalid
@@ -1900,7 +1903,8 @@ ne2k_dhcp_send:
     mov byte [net_tx_buffer+42], 1
     mov byte [net_tx_buffer+43], 1
     mov byte [net_tx_buffer+44], 6
-    mov dword [net_tx_buffer+46], [net_dhcp_xid]
+    mov eax, [net_dhcp_xid]
+    mov [net_tx_buffer+46], eax
     mov word [net_tx_buffer+50], 0x0080
     mov esi, net_mac
     mov edi, net_tx_buffer+70
