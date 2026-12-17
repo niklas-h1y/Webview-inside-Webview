@@ -427,6 +427,11 @@ protected_entry:
     movzx eax, byte [net_init_error]
     call print_hex32
     call newline
+    mov esi, net_isr_text
+    call puts
+    movzx eax, byte [net_dma_status]
+    call print_hex32
+    call newline
 .net_report:
     mov esi, net_found_text
     call puts
@@ -818,6 +823,7 @@ net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
 net_init_failed_text db '  NE2000 initialization failed; diagnostic code: 0x',0
+net_isr_text db '  Last NE2000 ISR status: 0x',0
 net_missing_text db '  NE2000-compatible PCI adapter not found.',10,0
 ipconfig_header db '  WebViewOS network configuration',10,0
 ipconfig_mac db '  MAC address: ',0
@@ -1232,9 +1238,25 @@ ne2k_init:
     cmp al, 0xFF
     je .bad_registers
     out dx, al
-    mov ecx, 100000
+    ; Wait for the 8390 reset-complete bit before touching its registers.
+    mov ecx, 1000000
 .reset_wait:
+    mov dx, [net_io_base]
+    add dx, 0x07
+    in al, dx
+    test al, 0x80
+    jnz .reset_done
     loop .reset_wait
+    mov [net_dma_status], al
+    mov byte [net_init_error], 0x14
+    ret
+.reset_done:
+    mov [net_dma_status], al
+    ; Clear reset-complete and any other pending ISR bits.
+    mov dx, [net_io_base]
+    add dx, 0x07
+    mov al, 0xFF
+    out dx, al
     ; Stop NIC, select page zero, configure 16-bit DMA BEFORE PROM read.
     mov dx, [net_io_base]
     mov al, 0x21
@@ -1274,9 +1296,11 @@ ne2k_init:
     test al, 0x40
     jnz .dma_ready
     loop .dma_wait
-    mov byte [net_init_error], 3
+    mov [net_dma_status], al
+    mov byte [net_init_error], 0x30
     ret
 .dma_ready:
+    mov [net_dma_status], al
     ; The 16-bit PROM contains 16 words; low bytes 0..5 are the MAC.
     mov dx, [net_io_base]
     add dx, 0x10
@@ -1367,13 +1391,13 @@ ne2k_init:
     mov byte [net_initialized], 1
     ret
 .bad_bar:
-    mov byte [net_init_error], 1
+    mov byte [net_init_error], 0x11
     ret
 .pci_io_disabled:
-    mov byte [net_init_error], 2
+    mov byte [net_init_error], 0x12
     ret
 .bad_registers:
-    mov byte [net_init_error], 4
+    mov byte [net_init_error], 0x13
     ret
 ; EAX = handler address, EBX = IDT vector.
 idt_set_gate:
