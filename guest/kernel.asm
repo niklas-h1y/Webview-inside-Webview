@@ -136,6 +136,15 @@ find_vbe_mode:
     mov eax, [es:di+40]
     mov [vbe_framebuffer - 0x10000], eax
     mov byte [vbe_mode_found - 0x10000], 1
+    ; The browser viewport needs a useful physical pixel area. Prefer modes
+    ; at least 800x600 so a 500x500 web-content surface is not upscaled from
+    ; a tiny framebuffer. The existing 4 MiB limit still bounds the mode.
+    movzx eax, word [es:di+18]
+    cmp eax, 800
+    jb .next_mode
+    movzx eax, word [es:di+20]
+    cmp eax, 600
+    jb .next_mode
     ; Keep scanning for a 32-bpp mode if the current candidate is 24-bpp.
     cmp byte [vbe_bpp - 0x10000], 32
     je .done
@@ -356,6 +365,14 @@ protected_entry:
     mov ebp, cmd_dhcp
     call match_command
     jnc .dhcp
+    mov esi, input_buffer
+    mov ebp, cmd_webview
+    call match_command
+    jnc .webview
+    mov esi, input_buffer
+    mov ebp, cmd_exit
+    call match_command
+    jnc .webview_exit
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -633,6 +650,38 @@ protected_entry:
     mov esi, net_dhcp_ok_text
     call puts
     jmp .next
+.webview:
+    cmp byte [vbe_mode_active], 0
+    je .webview_text_only
+    call gfx_clear
+    mov dword [gfx_cursor_x], 0
+    mov dword [gfx_cursor_y], 0
+.webview_text_only:
+    mov esi, webview_title
+    call puts
+    mov esi, webview_width_text
+    call puts
+    mov eax, [gfx_width]
+    call print_hex32
+    call newline
+    mov esi, webview_height_text
+    call puts
+    mov eax, [gfx_height]
+    call print_hex32
+    call newline
+    mov esi, webview_target_text
+    call puts
+    mov esi, webview_engine_text
+    call puts
+    mov esi, webview_status_text
+    call puts
+    mov esi, webview_exit_text
+    call puts
+    jmp .next
+.webview_exit:
+    mov esi, webview_exit_done
+    call puts
+    jmp .next
 .dhcp_failed:
     mov esi, net_dhcp_failed_text
     call puts
@@ -696,6 +745,15 @@ protected_entry:
     je .gfx_no_mode
     mov esi, gfx_mode_text
     call puts
+    mov esi, gfx_resolution_text
+    call puts
+    movzx eax, word [vbe_width]
+    call print_hex32
+    mov al, 'x'
+    call console_putc
+    movzx eax, word [vbe_height]
+    call print_hex32
+    call newline
     jmp .next
 .gfx_no_mode:
     mov esi, gfx_no_mode_text
@@ -1037,7 +1095,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp, dhcp',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp, dhcp, webview, exit',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -1054,6 +1112,16 @@ cmd_ipconfig db 'ipconfig',0
 cmd_netstat db 'netstat',0
 cmd_arp db 'arp',0
 cmd_dhcp db 'dhcp',0
+cmd_webview db 'webview',0
+cmd_exit db 'exit',0
+webview_title db '  WEBVIEW BROWSER TEST MODE',10,'  --------------------------',10,0
+webview_width_text db '  Framebuffer width (hex): 0x',0
+webview_height_text db '  Framebuffer height (hex): 0x',0
+webview_target_text db '  Target: at least 500 x 500 pixels; preferred mode is 800 x 600 or higher.',10,0
+webview_engine_text db '  Browser engine: not integrated yet.',10,0
+webview_status_text db '  This is the real guest display test surface, not a simulated web page.',10,0
+webview_exit_text db '  Type exit to return to the shell prompt.',10,0
+webview_exit_done db '  Returned to WebViewOS shell.',10,0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
@@ -1150,6 +1218,7 @@ no_frames_text db '  No free physical frames available.',10,0
 ticks_text db '  PIT ticks since boot: 0x',0
 gfx_detected_text db '  VBE controller detected; graphics mode discovery is ready.',10,0
 gfx_mode_text db '  Compatible linear-framebuffer mode found (24/32 bpp).',10,0
+gfx_resolution_text db '  Active framebuffer resolution (hex): 0x',0
 gfx_no_mode_text db '  No supported 24/32-bpp linear-framebuffer mode found.',10,0
 gfx_unavailable_text db '  VBE controller not detected; keeping text mode.',10,0
 cmd_gfx db 'gfx',0
