@@ -1330,23 +1330,24 @@ ne2k_init:
     mov dx, [net_io_base]
     mov al, 0x61
     out dx, al
+    mov dx, [net_io_base]
+    inc dx
     xor ebx, ebx
     mov ecx, 6
 .set_mac:
-    mov dx, [net_io_base]
-    add dx, 1
     mov al, [net_mac + ebx]
     out dx, al
+    inc dx
     inc ebx
     loop .set_mac
     mov dx, [net_io_base]
     add dx, 7
     mov al, 0x47
     out dx, al
-    mov ecx, 8
-.clear_mcast:
     mov dx, [net_io_base]
     add dx, 8
+    mov ecx, 8
+.clear_mcast:
     xor al, al
     out dx, al
     inc dx
