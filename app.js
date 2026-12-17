@@ -500,12 +500,14 @@
       // Google does not expose its full HTML to arbitrary browser origins.
       // Jina Reader fetches the public page server-side and can return its
       // rendered DOM as HTML, which this guest's lightweight renderer parses.
-      const readerUrl = "https://r.jina.ai/" + url;
+      // Put the response-format option in the URL so this remains a
+      // simple cross-origin GET. A custom X-Respond-With header triggers
+      // a CORS preflight, which can fail before Reader returns any content.
+      const readerUrl = "https://r.jina.ai/" + url + (url.includes("?") ? "&" : "?") + "respondWith=html";
       const readerResponse = await fetch(readerUrl, {
         mode: "cors",
         credentials: "omit",
-        cache: "no-store",
-        headers: { "X-Respond-With": "html" }
+        cache: "no-store"
       });
       if (!readerResponse.ok) {
         throw new Error("Google blocked direct page access (" + (directError.message || "CORS") + "); the HTML reader bridge returned HTTP " + readerResponse.status + ".");
