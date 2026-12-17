@@ -309,16 +309,31 @@
     return null;
   }
 
+  function cssFontScale(value) {
+    const size = value.toLowerCase().trim();
+    if (/^(large|larger|x-large|xx-large)$/.test(size)) return 2;
+    if (/^(small|smaller|x-small|xx-small)$/.test(size)) return 1;
+    const match = size.match(/^([0-9]*\\.?[0-9]+)(px|pt|em|rem|%)?$/);
+    if (!match) return null;
+    const amount = Number(match[1]);
+    const unit = match[2] || "px";
+    const pixels = unit === "pt" ? amount * 4 / 3 :
+      unit === "em" || unit === "rem" ? amount * 16 :
+      unit === "%" ? amount * 0.16 : amount;
+    return pixels >= 16 ? 2 : 1;
+  }
+
   function extractGuestDocument(source, baseUrl) {
     const parsed = new DOMParser().parseFromString(source, "text/html");
     // Basic embedded/inline CSS color subset.
     const cssRules = [];
     parsed.querySelectorAll("style").forEach((styleNode) => {
       for (const match of (styleNode.textContent || "").matchAll(/([^{}]+)\{([^{}]+)\}/g)) {
-        for (const property of ["color", "background-color", "background"]) {
+        for (const property of ["color", "background-color", "background", "font-size"]) {
           const declaration = match[2].match(new RegExp("(?:^|;)\\s*" + property + "\\s*:\\s*([^;]+)", "i"));
           if (declaration) {
-            const palette = cssColorIndex(declaration[1].trim().split(/\s+/)[0]);
+            const rawValue = declaration[1].trim().split(/\s+/)[0];
+            const palette = property === "font-size" ? cssFontScale(rawValue) : cssColorIndex(rawValue);
             if (palette !== null) cssRules.push({ selector: match[1].trim(), property, palette });
           }
         }
@@ -355,8 +370,11 @@
       const inlineBackground = node.style ? cssColorIndex(node.style.backgroundColor || node.style.background) : null;
       const selectedColor = inlineColor !== null ? inlineColor : styles.color;
       const selectedBackground = inlineBackground !== null ? inlineBackground : styles["background-color"] !== undefined ? styles["background-color"] : styles.background;
+      const inlineSize = node.style && node.style.fontSize ? cssFontScale(node.style.fontSize) : null;
+      const selectedSize = inlineSize !== null ? inlineSize : styles["font-size"];
       if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, selectedColor));
       if (selectedBackground !== undefined && selectedBackground !== null) output.push(String.fromCharCode(0x1D, selectedBackground));
+      if (selectedSize !== undefined && selectedSize !== null) output.push(String.fromCharCode(0x1E, selectedSize));
       if (tag === "BR" || tag === "HR") output.push("\n");
       if (blocks.has(tag)) output.push("\n");
       if (tag === "LI") output.push("* ");
@@ -385,6 +403,7 @@
       for (const child of node.childNodes) visit(child);
       if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, 7));
       if (selectedBackground !== undefined && selectedBackground !== null) output.push(String.fromCharCode(0x1D, 0));
+      if (selectedSize !== undefined && selectedSize !== null) output.push(String.fromCharCode(0x1E, 1));
       if (linkIndex) output.push(" [F" + linkIndex + "]");
       if (/^H[1-6]$/.test(tag)) {
         for (let i = textStart; i < output.length; i++) output[i] = output[i].toUpperCase();
