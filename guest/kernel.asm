@@ -228,6 +228,7 @@ protected_entry:
     call gfx_clear
 .text_display_ready:
     call interrupts_init
+    call ps2_mouse_init
 
     ; Clear the complete 80x25 VGA text buffer before drawing the kernel
     ; banner, so no SeaBIOS or bootloader characters remain visible.
@@ -329,6 +330,10 @@ protected_entry:
     mov ebp, cmd_ticks
     call match_command
     jnc .ticks
+    mov esi, input_buffer
+    mov ebp, cmd_mouse
+    call match_command
+    jnc .mouse
     mov esi, input_buffer
     mov ebp, cmd_gfx
     call match_command
@@ -774,6 +779,27 @@ protected_entry:
     mov esi, ticks_text
     call puts
     mov eax, [timer_ticks]
+    call print_hex32
+    call newline
+    jmp .next
+.mouse:
+    mov esi, mouse_status_text
+    call puts
+    mov eax, [mouse_x]
+    call print_hex32
+    mov al, ','
+    call console_putc
+    mov eax, [mouse_y]
+    call print_hex32
+    call newline
+    mov esi, mouse_buttons_text
+    call puts
+    movzx eax, byte [mouse_buttons]
+    call print_hex32
+    call newline
+    mov esi, mouse_packets_text
+    call puts
+    mov eax, [mouse_packets]
     call print_hex32
     call newline
     jmp .next
@@ -1342,6 +1368,9 @@ memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Fra
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
 ticks_text db '  PIT ticks since boot: 0x',0
+mouse_status_text db '  PS/2 mouse X,Y: 0x',0
+mouse_buttons_text db '  PS/2 buttons (left=1 right=2 middle=4): 0x',0
+mouse_packets_text db '  Complete mouse packets: 0x',0
 gfx_detected_text db '  VBE controller detected; graphics mode discovery is ready.',10,0
 gfx_mode_text db '  Compatible linear-framebuffer mode found (24/32 bpp).',10,0
 gfx_resolution_text db '  Active framebuffer resolution (hex): 0x',0
@@ -1378,6 +1407,7 @@ cmd_clear db 'clear',0
 cmd_mem db 'mem',0
 cmd_alloc db 'alloc',0
 cmd_ticks db 'ticks',0
+cmd_mouse db 'mouse',0
 hex_digits db '0123456789ABCDEF'
 frame_next dd 0
 frame_limit dd 0
@@ -1662,6 +1692,9 @@ interrupts_init:
     mov eax, irq_keyboard
     mov ebx, 33
     call idt_set_gate
+    mov eax, irq_mouse
+    mov ebx, 44
+    call idt_set_gate
 
     lidt [idtr]
 
@@ -1689,8 +1722,9 @@ interrupts_init:
     mov al, ah
     out 0x40, al
 
-    ; Unmask only IRQ0 (timer) and IRQ1 (keyboard).
-    mov al, 0xFC
+    ; Unmask IRQ0, IRQ1 and cascade IRQ2; leave all slave IRQs masked
+    ; until the PS/2 auxiliary device is initialized.
+    mov al, 0xF8
     out 0x21, al
     mov al, 0xFF
     out 0xA1, al
@@ -2794,7 +2828,131 @@ irq_keyboard:
     popad
     iretd
 
-; All exception paths print a diagnostic and halt. Error-code exceptions
+; IRQ12: collect the standard three-byte PS/2 mouse packet. Keep the ISR
+; short: update guest pointer coordinates and button state only.
+irq_mouse:
+    pushad
+    in al, 0x60
+    mov bl, [mouse_packet_index]
+    cmp bl, 0
+    jne .packet_data
+    test al, 0x08
+    jz .ack
+    mov [mouse_packet], al
+    mov byte [mouse_packet_index], 1
+    jmp .ack
+.packet_data:
+    movzx edi, bl
+    mov [mouse_packet + edi], al
+    inc byte [mouse_packet_index]
+    cmp byte [mouse_packet_index], 3
+    jb .ack
+    mov byte [mouse_packet_index], 0
+    movzx eax, byte [mouse_packet]
+    and al, 7
+    mov [mouse_buttons], al
+    movsx eax, byte [mouse_packet + 1]
+    add [mouse_x], eax
+    movsx eax, byte [mouse_packet + 2]
+    sub [mouse_y], eax
+    cmp dword [mouse_x], 0
+    jge .x_high
+    mov dword [mouse_x], 0
+.x_high:
+    mov eax, [gfx_width]
+    dec eax
+    cmp [mouse_x], eax
+    jle .y_low
+    mov [mouse_x], eax
+.y_low:
+    cmp dword [mouse_y], 0
+    jge .y_high
+    mov dword [mouse_y], 0
+.y_high:
+    mov eax, [gfx_height]
+    dec eax
+    cmp [mouse_y], eax
+    jle .count
+    mov [mouse_y], eax
+.count:
+    inc dword [mouse_packets]
+.ack:
+    mov al, 0x20
+    out 0xA0, al
+    out 0x20, al
+    popad
+    iretd
+
+; Initialize the 8042 auxiliary port, enable standard PS/2 mouse streaming,
+; and unmask IRQ12. The v86 host adapter supplies physical pointer events.
+ps2_mouse_init:
+    pushad
+    ; Enable the auxiliary PS/2 port.
+    mov dx, 0x64
+    mov al, 0xA8
+    out dx, al
+    ; Read controller configuration byte.
+    mov al, 0x20
+    out dx, al
+    mov ecx, 0x10000
+.wait_config:
+    in al, dx
+    test al, 1
+    jnz .config_ready
+    loop .wait_config
+    jmp .failed
+.config_ready:
+    mov dx, 0x60
+    in al, dx
+    or al, 0x02
+    and al, 0xDF
+    mov bl, al
+    mov dx, 0x64
+    mov al, 0x60
+    out dx, al
+    mov dx, 0x60
+    mov al, bl
+    out dx, al
+    ; Send F4 (enable data reporting) to the auxiliary device.
+    mov dx, 0x64
+    mov al, 0xD4
+    out dx, al
+    mov dx, 0x60
+    mov al, 0xF4
+    out dx, al
+    ; Drain the expected ACK if available; do not hang if a backend omits it.
+    mov dx, 0x64
+    mov ecx, 0x10000
+.wait_ack:
+    in al, dx
+    test al, 1
+    jnz .ack_ready
+    loop .wait_ack
+    jmp .failed
+.ack_ready:
+    mov dx, 0x60
+    in al, dx
+    cmp al, 0xFA
+    jne .failed
+    mov dword [mouse_x], 400
+    mov dword [mouse_y], 300
+    mov byte [mouse_buttons], 0
+    mov byte [mouse_packet_index], 0
+    mov dword [mouse_packets], 0
+    ; Unmask IRQ12 (slave PIC bit 4); IRQ2 cascade is already unmasked.
+    mov dx, 0xA1
+    in al, dx
+    and al, 0xEF
+    out dx, al
+    mov byte [mouse_ready], 1
+    popad
+    ret
+.failed:
+    mov byte [mouse_ready], 0
+    popad
+    ret
+
+; All exception paths print a diagnostic. Error-code exceptions
 ; have a CPU-pushed error code; both stub types normalize the stack layout.
 exception_common:
     cli
@@ -2864,6 +3022,13 @@ idtr:
     dd idt
 
 timer_ticks dd 0
+mouse_ready db 0
+mouse_packet_index db 0
+mouse_packet times 3 db 0
+mouse_buttons db 0
+mouse_x dd 400
+mouse_y dd 300
+mouse_packets dd 0
 keyboard_head db 0
 keyboard_tail db 0
 keyboard_buffer times 256 db 0
