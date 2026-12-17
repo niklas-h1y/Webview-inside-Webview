@@ -652,6 +652,8 @@ protected_entry:
     jmp .next
 .webview:
     mov byte [webview_mode], 1
+    mov byte [browser_rx_mode], 1
+    mov byte [browser_rx_state], 0
     cmp byte [vbe_mode_active], 0
     je .webview_text_only
     call gfx_clear
@@ -678,9 +680,12 @@ protected_entry:
     call puts
     mov esi, webview_exit_text
     call puts
+    mov esi, webview_mode_ready
+    call serial_print
     jmp .next
 .webview_exit:
     mov byte [webview_mode], 0
+    mov byte [browser_rx_mode], 0
     mov esi, webview_exit_done
     call puts
     jmp .next
@@ -1011,17 +1016,37 @@ match_command:
 read_key:
 .wait:
     cli
+    ; Browser page bytes use COM1 while the guest is in browser mode.
+    cmp byte [browser_rx_mode], 0
+    je .check_uart
+    sti
+    call browser_serial_poll
+    cli
+.check_uart:
+    mov dx, 0x3FD
+    in al, dx
+    test al, 1
+    jnz .serial_key
     movzx eax, byte [keyboard_head]
     cmp al, [keyboard_tail]
     jne .have_key
     sti
     hlt
+    cmp byte [browser_rx_mode], 0
+    je .poll_network
+    call browser_serial_poll
+.poll_network:
     ; The PIT wakes this loop periodically; poll the NIC while the shell is
     ; idle so later DNS/TCP replies are not dependent on a diagnostic command.
     cmp byte [net_initialized], 0
     je .wait
     call ne2k_poll_receive
     jmp .wait
+.serial_key:
+    mov dx, 0x3F8
+    in al, dx
+    sti
+    ret
 .have_key:
     movzx eax, byte [keyboard_tail]
     mov al, [keyboard_buffer + eax]
@@ -1126,12 +1151,22 @@ webview_title db '  WEBVIEW BROWSER TEST MODE',10,'  --------------------------'
 webview_width_text db '  Framebuffer width (hex): 0x',0
 webview_height_text db '  Framebuffer height (hex): 0x',0
 webview_target_text db '  Target: at least 500 x 500 pixels; preferred mode is 800 x 600 or higher.',10,0
-webview_engine_text db '  Browser engine: not integrated yet.',10,0
+webview_engine_text db '  Guest HTML text renderer: active; CSS/JavaScript engine pending.',10,0
 webview_status_text db '  This is the real guest display test surface, not a simulated web page.',10,0
 webview_exit_text db '  Type exit to return to the shell prompt.',10,0
 webview_exit_done db '  Returned to WebViewOS shell.',10,0
 webview_prompt db '  webview> ',0
 webview_mode db 0
+webview_mode_ready db 'WEBVIEW_MODE_READY',13,10,0
+webview_page_rendered db 'WEBVIEW_PAGE_RENDERED',13,10,0
+webview_page_header db '  WEBVIEWOS HTML VIEW',10,'  -------------------',10,0
+browser_rx_mode db 0
+browser_rx_state db 0
+browser_rx_digits db 0
+browser_rx_expected dw 0
+browser_rx_received dw 0
+browser_tag_state db 0
+browser_tag_closing db 0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
@@ -2772,6 +2807,160 @@ serial_init:
     mov dx, 0x3FB
     mov al, 3
     out dx, al
+    ; Enable the 16550 receive FIFO so paced page data can arrive in bursts.
+    mov dx, 0x3FA
+    mov al, 0xC7
+    out dx, al
+    ret
+
+ 
+; Receive a length-prefixed HTML document over COM1 and paint its visible text
+; directly into the guest's VBE framebuffer. Frame: STX, four hex length
+; digits, LF, then exactly that many HTML bytes. This first renderer strips
+; tags and preserves text; CSS layout and JavaScript are later engine work.
+browser_serial_poll:
+    pushad
+.poll:
+    mov dx, 0x3FD
+    in al, dx
+    test al, 1
+    jz .done
+    mov dx, 0x3F8
+    in al, dx
+    cmp byte [browser_rx_state], 0
+    jne .header
+    cmp al, 2
+    jne .poll
+    call browser_render_begin
+    mov byte [browser_rx_state], 1
+    mov byte [browser_rx_digits], 0
+    mov word [browser_rx_expected], 0
+    mov word [browser_rx_received], 0
+    mov byte [browser_tag_state], 0
+    mov byte [browser_tag_closing], 0
+    jmp .poll
+.header:
+    cmp byte [browser_rx_state], 1
+    jne .header_end
+    call browser_hex_nibble
+    jc .reset
+    shl word [browser_rx_expected], 4
+    movzx ebx, al
+    or [browser_rx_expected], bx
+    inc byte [browser_rx_digits]
+    cmp byte [browser_rx_digits], 4
+    jb .poll
+    mov byte [browser_rx_state], 2
+    jmp .poll
+.header_end:
+    cmp byte [browser_rx_state], 2
+    jne .payload
+    cmp al, 10
+    jne .reset
+    mov byte [browser_rx_state], 3
+    cmp word [browser_rx_expected], 0
+    jne .poll
+    jmp .complete
+.payload:
+    call browser_render_byte
+    inc word [browser_rx_received]
+    mov ax, [browser_rx_received]
+    cmp ax, [browser_rx_expected]
+    jb .poll
+.complete:
+    mov byte [browser_rx_state], 0
+    call newline
+    mov esi, webview_page_rendered
+    call serial_print
+    jmp .poll
+.reset:
+    mov byte [browser_rx_state], 0
+    jmp .poll
+.done:
+    popad
+    ret
+
+browser_hex_nibble:
+    cmp al, '0'
+    jb .invalid
+    cmp al, '9'
+    jbe .numeric
+    cmp al, 'A'
+    jb .lowercase
+    cmp al, 'F'
+    jbe .uppercase
+.lowercase:
+    cmp al, 'a'
+    jb .invalid
+    cmp al, 'f'
+    ja .invalid
+    sub al, 'a' - 10
+    clc
+    ret
+.numeric:
+    sub al, '0'
+    clc
+    ret
+.uppercase:
+    sub al, 'A' - 10
+    clc
+    ret
+.invalid:
+    stc
+    ret
+
+browser_render_begin:
+    cmp byte [vbe_mode_active], 0
+    je .text_only
+    call gfx_clear
+    mov dword [gfx_cursor_x], 0
+    mov dword [gfx_cursor_y], 0
+.text_only:
+    mov esi, webview_page_header
+    call puts
+    ret
+
+browser_render_byte:
+    cmp al, '<'
+    jne .not_tag_start
+    mov byte [browser_tag_state], 1
+    mov byte [browser_tag_closing], 0
+    ret
+.not_tag_start:
+    cmp byte [browser_tag_state], 0
+    je .visible_text
+    cmp byte [browser_tag_state], 1
+    jne .tag_body
+    cmp al, '/'
+    jne .tag_body
+    mov byte [browser_tag_closing], 1
+.tag_body:
+    cmp al, '>'
+    jne .tag_continue
+    mov byte [browser_tag_state], 0
+    cmp byte [browser_tag_closing], 0
+    je .done
+    call newline
+    ret
+.tag_continue:
+    mov byte [browser_tag_state], 2
+.done:
+    ret
+.visible_text:
+    cmp al, 32
+    jb .done
+    cmp al, 126
+    jbe .draw
+    mov al, '?'
+.draw:
+    cmp byte [vbe_mode_active], 0
+    je .text_mode
+    call gfx_put_char
+    ret
+.text_mode:
+    mov ah, 0x07
+    mov [edi], ax
+    add edi, 2
     ret
 
 serial_print:
