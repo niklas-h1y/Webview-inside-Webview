@@ -348,6 +348,10 @@ protected_entry:
     mov ebp, cmd_netstat
     call match_command
     jnc .netstat
+    mov esi, input_buffer
+    mov ebp, cmd_arp
+    call match_command
+    jnc .arp
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -516,6 +520,35 @@ protected_entry:
     mov eax, [net_rx_other]
     call print_hex32
     call newline
+    mov esi, netstat_tx
+    call puts
+    mov eax, [net_tx_frames]
+    call print_hex32
+    call newline
+    mov esi, netstat_tx_errors
+    call puts
+    mov eax, [net_tx_errors]
+    call print_hex32
+    call newline
+    jmp .next
+.arp:
+    cmp byte [net_initialized], 0
+    jne .arp_ready
+    call pci_find_ne2k
+    cmp byte [net_found], 0
+    je .net_missing
+    call ne2k_init
+    cmp byte [net_initialized], 0
+    je .net_init_failed
+.arp_ready:
+    call ne2k_send_arp_probe
+    jc .arp_failed
+    mov esi, net_arp_sent_text
+    call puts
+    jmp .next
+.arp_failed:
+    mov esi, net_arp_failed_text
+    call puts
     jmp .next
 .net_missing:
     mov esi, net_missing_text
@@ -846,7 +879,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -861,11 +894,16 @@ cmd_cat db 'cat',0
 cmd_net db 'net',0
 cmd_ipconfig db 'ipconfig',0
 cmd_netstat db 'netstat',0
+cmd_arp db 'arp',0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
 netstat_arp db '  ARP frames copied: 0x',0
 netstat_ipv4 db '  IPv4 frames copied: 0x',0
 netstat_other db '  Other Ethernet frames copied: 0x',0
+netstat_tx db '  Ethernet frames transmitted: 0x',0
+netstat_tx_errors db '  Ethernet transmit errors: 0x',0
+net_arp_sent_text db '  ARP request transmitted for test address 192.0.2.1.',10,0
+net_arp_failed_text db '  ARP request transmission failed.',10,0
 net_rx_frames dd 0
 net_rx_dropped dd 0
 net_rx_curr db 0
@@ -879,6 +917,9 @@ net_rx_buffer times 1518 db 0
 net_rx_arp dd 0
 net_rx_ipv4 dd 0
 net_rx_other dd 0
+net_tx_frames dd 0
+net_tx_errors dd 0
+net_tx_buffer times 60 db 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
@@ -1475,6 +1516,143 @@ ne2k_copy_frame:
     add dx, 7
     mov al, 0x40
     out dx, al
+    popad
+    stc
+    ret
+
+; Build and transmit a broadcast ARP request for documentation-only test
+; address 192.0.2.1. The source protocol address is 0.0.0.0, so this is a
+; link-layer transmit diagnostic, not an address claim or an Internet probe.
+ne2k_send_arp_probe:
+    pushad
+    mov edi, net_tx_buffer
+    xor eax, eax
+    mov ecx, 60
+    rep stosb
+    mov edi, net_tx_buffer
+    mov al, 0xFF
+    mov ecx, 6
+    rep stosb
+    mov esi, net_mac
+    mov edi, net_tx_buffer+6
+    mov ecx, 6
+    rep movsb
+    mov word [net_tx_buffer+12], 0x0608
+    mov word [net_tx_buffer+14], 0x0100
+    mov word [net_tx_buffer+16], 0x0008
+    mov word [net_tx_buffer+18], 0x0406
+    mov word [net_tx_buffer+20], 0x0100
+    mov esi, net_mac
+    mov edi, net_tx_buffer+22
+    mov ecx, 6
+    rep movsb
+    mov dword [net_tx_buffer+38], 0x010200C0
+    mov dword [net_tx_buffer+42], 0
+    call ne2k_send_frame
+    popad
+    ret
+
+; Send the 60-byte diagnostic frame from TX page 0x40 using remote DMA.
+; v86's NE2000 model completes transmission synchronously when TXP is set.
+ne2k_send_frame:
+    pushad
+    cmp byte [net_initialized], 0
+    je .tx_error
+    ; Select page zero and clear stale completion/error status.
+    mov dx, [net_io_base]
+    mov al, 0x22
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x4A
+    out dx, al
+    ; Remote DMA write to physical NIC buffer at page 0x40.
+    mov dx, [net_io_base]
+    add dx, 8
+    xor al, al
+    out dx, al
+    inc dx
+    mov al, 0x40
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0A
+    mov al, 60
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    mov dx, [net_io_base]
+    mov al, 0x12
+    out dx, al
+    mov esi, net_tx_buffer
+    mov ecx, 30
+    mov dx, [net_io_base]
+    add dx, 0x10
+.write_words:
+    mov ax, [esi]
+    out dx, ax
+    add esi, 2
+    loop .write_words
+    ; Wait for remote-DMA completion after all bytes have been written.
+    mov ecx, 100000
+.dma_wait:
+    mov dx, [net_io_base]
+    add dx, 7
+    in al, dx
+    test al, 0x40
+    jnz .dma_done
+    loop .dma_wait
+    jmp .tx_error
+.dma_done:
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x40
+    out dx, al
+    ; Program transmit page and exact Ethernet frame length.
+    mov dx, [net_io_base]
+    add dx, 4
+    mov al, 0x40
+    out dx, al
+    inc dx
+    mov al, 60
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    ; Start NIC and request transmission (TXP); page zero, DMA abort.
+    mov dx, [net_io_base]
+    mov al, 0x26
+    out dx, al
+    mov ecx, 100000
+.tx_wait:
+    mov dx, [net_io_base]
+    add dx, 7
+    in al, dx
+    test al, 0x08
+    jnz .tx_error
+    test al, 0x02
+    jnz .tx_done
+    loop .tx_wait
+    jmp .tx_error
+.tx_done:
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x02
+    out dx, al
+    inc dword [net_tx_frames]
+    popad
+    clc
+    ret
+.tx_error:
+    ; Restore a known stopped-DMA state and clear TX/RDC status.
+    mov dx, [net_io_base]
+    mov al, 0x22
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x4A
+    out dx, al
+    inc dword [net_tx_errors]
     popad
     stc
     ret
