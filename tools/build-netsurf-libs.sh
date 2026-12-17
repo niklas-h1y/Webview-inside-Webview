@@ -25,12 +25,17 @@ clone libhubbub
 clone libdom
 clone libcss
 
+# The guest initially supports UTF-8/UTF-16 and common single-byte charsets;
+# avoid iconv, which would otherwise pull in a host libc dependency.
+printf 'CFLAGS += -DWITHOUT_ICONV_FILTER\n' > "$WORK/libparserutils/Makefile.config.override"
+
 # WebViewOS uses the Hubbub HTML parser binding, not the optional Expat binding.
-printf "WITH_EXPAT_BINDING := no\\n" > "$WORK/libdom/Makefile.config.override"
+printf 'WITH_EXPAT_BINDING := no\n' > "$WORK/libdom/Makefile.config.override"
 
 for library in libwapcaplet libparserutils libhubbub libdom libcss; do
   echo "== Building $library =="
-  make -C "$WORK/$library" PREFIX="$PREFIX" OPTCFLAGS="-m32" install
+  make -C "$WORK/$library" PREFIX="$PREFIX" \
+    OPTCFLAGS="-O2 -m32 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables -fno-unwind-tables" install
 done
 
 for archive in libwapcaplet.a libparserutils.a libhubbub.a libdom.a libcss.a; do
@@ -67,5 +72,9 @@ echo "== i386 archive sizes =="
 du -b "$PREFIX"/lib/*.a
 
 echo "== External symbols required by NetSurf components =="
-nm -u "$PREFIX"/lib/*.a 2>/dev/null | awk '/ U / { print $NF }' | sort -u
+ld -m elf_i386 -r -o "$WORK/netsurf-libs-combined.o" \
+  --whole-archive "$PREFIX"/lib/libwapcaplet.a \
+  "$PREFIX"/lib/libparserutils.a "$PREFIX"/lib/libhubbub.a \
+  "$PREFIX"/lib/libdom.a "$PREFIX"/lib/libcss.a --no-whole-archive
+nm -u "$WORK/netsurf-libs-combined.o" | awk '{ print $2 }' | sort -u
 echo "NetSurf HTML5 parser, DOM, and CSS libraries built as 32-bit i386 static archives."
