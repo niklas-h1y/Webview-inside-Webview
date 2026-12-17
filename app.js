@@ -14,7 +14,15 @@
     cdrom: { url: "./iso/linux.iso" },
     net_device: {
       type: "ne2k",
-      relay_url: "wss://relay.widgetry.org/"
+      // Use v86's in-browser fetch backend. It supplies virtual DHCP, ARP
+      // and DNS itself, avoiding dependence on an external raw-Ethernet
+      // WebSocket relay that currently delivers no receive frames.
+      relay_url: "fetch",
+      router_mac: "52:54:00:01:02:03",
+      router_ip: "192.168.86.1",
+      vm_ip: "192.168.86.100",
+      masquerade: true,
+      dns_method: "static"
     },
     screen_container: $("screen_container"),
     autostart: false
