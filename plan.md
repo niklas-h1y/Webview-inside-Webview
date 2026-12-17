@@ -143,3 +143,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - The PWA now also exposes extracted page links as touch buttons in a compact bar above the guest display.
 - Function-key shortcuts remain available on physical keyboards, but mobile users can tap the page-link buttons instead.
 - This is a host-side touch control for the same guest-page navigation bridge, not a native guest touchscreen pointer implementation.
+
+
+## Browser milestone 3 (basic CSS colors)
+
+- Added a small host-side CSS adapter for simple embedded style rules and inline styles. It recognizes a limited set of named, hex, and RGB colors, mapping them to an eight-color guest palette.
+- Color changes are transferred as compact style markers over the serial bridge; the guest kernel applies the palette directly while drawing glyph pixels in its VBE framebuffer.
+- The first supported CSS property is text color. Layout, font metrics, backgrounds, borders, advanced selectors, and external stylesheets are not yet fully supported.
+- The demo includes green/yellow text and a blue heading to make the color path easy to verify.
