@@ -19,6 +19,6 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential git pkg-config python3 perl
+          sudo apt-get install -y build-essential git pkg-config python3 perl gperf xsltproc
       - name: Build upstream HTML5 parser and CSS engine libraries
         run: bash tools/build-netsurf-libs.sh
