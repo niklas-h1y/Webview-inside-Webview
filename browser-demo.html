@@ -35,5 +35,24 @@
   <p class="css-warn">CSS color test: this line should be yellow.</p>
   <p class="css-panel">CSS background test: this text should have a blue background behind its letters.</p>
   <p><a href="./plan.md">Open the WebViewOS development plan</a> to test guest link navigation. It should appear as an F1 link at the bottom of this page.</p>
+  <h2>Scrolling test</h2>
+  <p>Scroll test line 01: this content should remain readable as the page moves upward.</p>
+  <p>Scroll test line 02: the guest should preserve earlier lines until they naturally leave the top.</p>
+  <p>Scroll test line 03: no sudden full-screen clearing should occur at the bottom.</p>
+  <p>Scroll test line 04: framebuffer scrolling is handled by the guest kernel.</p>
+  <p>Scroll test line 05: the page continues beyond the initial display height.</p>
+  <p>Scroll test line 06: text should advance by one font line at a time.</p>
+  <p>Scroll test line 07: enlarged text should also scroll without jumping.</p>
+  <p>Scroll test line 08: the newest content should remain visible at the bottom.</p>
+  <p>Scroll test line 09: earlier content should move upward smoothly.</p>
+  <p>Scroll test line 10: this is still the actual guest framebuffer.</p>
+  <p>Scroll test line 11: the browser bridge continues to send the document over serial.</p>
+  <p>Scroll test line 12: the kernel paints each character into video memory.</p>
+  <p>Scroll test line 13: the display should not wrap back to the top.</p>
+  <p>Scroll test line 14: keep reading as more lines arrive.</p>
+  <p>Scroll test line 15: the final lines should be visible after transfer.</p>
+  <p>Scroll test line 16: guest-side vertical scrolling is active.</p>
+  <p>Scroll test line 17: the page should end here after the final test lines.</p>
+  <p>Scroll test line 18: WebViewOS scroll test complete.</p>
 </body>
 </html>
