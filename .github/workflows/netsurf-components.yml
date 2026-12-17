@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "tools/build-netsurf-libs.sh"
+      - "tools/hubbub-smoke.c"
+      - "tools/libdom-smoke.c"
       - ".github/workflows/netsurf-components.yml"
   workflow_dispatch:
 
