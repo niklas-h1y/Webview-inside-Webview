@@ -1,4 +1,4 @@
-const CACHE_NAME = "webviewos-pwa-v16";
+const CACHE_NAME = "webviewos-pwa-v17";
 const APP_SHELL = [
   "./",
   "./index.html",
