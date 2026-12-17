@@ -1,11 +1,125 @@
-/* Minimal freestanding i386 kernel module.
- * No libc, compiler runtime, global constructors, or external symbols.
- * First mixed NASM/C calling-convention proof for WebViewOS.
+/* WebViewOS freestanding i386 browser foundation.
+ *
+ * The first entry point is called by the NASM kernel using cdecl:
+ *   c_kernel_entry(0) -> ABI signature
+ *   c_kernel_entry(1, emit_byte) -> parse and render the bundled HTML smoke test
+ *
+ * This deliberately small tokenizer is a bring-up component, not a claim of
+ * HTML5 conformance. The next step is replacing it with Hubbub/LibDOM.
  */
 typedef unsigned int u32;
+typedef unsigned char u8;
+typedef void (*emit_fn)(u8);
 
-__attribute__((noinline, used))
-u32 c_kernel_probe(void)
+static void emit(emit_fn out, u8 ch)
 {
-    return 0x43505242u; /* "CPRB" */
+    if (out != (emit_fn)0) out(ch);
+}
+
+static void emit_text(emit_fn out, const char *text)
+{
+    while (*text) emit(out, (u8)*text++);
+}
+
+static int name_is(const char *start, unsigned int length, const char *name)
+{
+    unsigned int i = 0;
+    while (name[i] && i < length) {
+        char a = start[i];
+        char b = name[i];
+        if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+        if (a != b) return 0;
+        ++i;
+    }
+    return i == length && name[i] == 0;
+}
+
+static void newline(emit_fn out)
+{
+    emit(out, '\n');
+}
+
+static void style(emit_fn out, u8 marker, u8 value)
+{
+    emit(out, marker);
+    emit(out, value);
+}
+
+/* Parse a bounded, simple HTML subset and stream visible text to the guest. */
+static void parse_demo_html(const char *html, emit_fn out)
+{
+    while (*html) {
+        if (*html == '<') {
+            const char *tag;
+            unsigned int length = 0;
+            int closing = 0;
+            ++html;
+            if (*html == '/') { closing = 1; ++html; }
+            tag = html;
+            while (html[length] && html[length] != '>' &&
+                   html[length] != ' ' && html[length] != '/') ++length;
+            html += length;
+            while (*html && *html != '>') ++html;
+            if (*html == '>') ++html;
+
+            if (name_is(tag, length, "h1")) {
+                if (closing) {
+                    style(out, 0x1e, 1);
+                    style(out, 0x1c, 7);
+                    newline(out);
+                } else {
+                    style(out, 0x1e, 2);
+                    style(out, 0x1c, 4);
+                }
+            } else if (name_is(tag, length, "h2")) {
+                if (closing) { style(out, 0x1c, 7); newline(out); }
+                else style(out, 0x1c, 2);
+            } else if (name_is(tag, length, "p") ||
+                       name_is(tag, length, "div") ||
+                       name_is(tag, length, "section")) {
+                if (closing) newline(out);
+            } else if (name_is(tag, length, "li")) {
+                if (!closing) emit_text(out, "* ");
+                else newline(out);
+            } else if (name_is(tag, length, "br") ||
+                       name_is(tag, length, "hr")) {
+                newline(out);
+            } else if (name_is(tag, length, "strong") ||
+                       name_is(tag, length, "b")) {
+                style(out, 0x1c, closing ? 7 : 3);
+            }
+            continue;
+        }
+        if (*html == '&') {
+            if (html[1] == 'a' && html[2] == 'm' &&
+                html[3] == 'p' && html[4] == ';') {
+                emit(out, '&'); html += 5; continue;
+            }
+            if (html[1] == 'l' && html[2] == 't' && html[3] == ';') {
+                emit(out, '<'); html += 4; continue;
+            }
+            if (html[1] == 'g' && html[2] == 't' && html[3] == ';') {
+                emit(out, '>'); html += 4; continue;
+            }
+        }
+        emit(out, (u8)*html++);
+    }
+}
+
+u32 c_kernel_entry(u32 operation, emit_fn out)
+{
+    static const char demo[] =
+        "<h1>C-powered HTML rendering</h1>"
+        "<p>This content is parsed inside the guest OS by compiled C code.</p>"
+        "<h2>HTML elements</h2>"
+        "<ul><li>Heading elements</li><li>Paragraph elements</li>"
+        "<li>List items</li></ul>"
+        "<p>Next: integrate a standards-based HTML and CSS engine.</p>";
+
+    if (operation == 0) return 0x43505242u;
+    if (operation == 1) {
+        parse_demo_html(demo, out);
+        return 0x48544d4cu;
+    }
+    return 0;
 }
