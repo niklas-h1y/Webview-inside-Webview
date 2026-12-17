@@ -501,6 +501,21 @@ protected_entry:
     mov eax, [net_rx_dropped]
     call print_hex32
     call newline
+    mov esi, netstat_arp
+    call puts
+    mov eax, [net_rx_arp]
+    call print_hex32
+    call newline
+    mov esi, netstat_ipv4
+    call puts
+    mov eax, [net_rx_ipv4]
+    call print_hex32
+    call newline
+    mov esi, netstat_other
+    call puts
+    mov eax, [net_rx_other]
+    call print_hex32
+    call newline
     jmp .next
 .net_missing:
     mov esi, net_missing_text
@@ -848,6 +863,9 @@ cmd_ipconfig db 'ipconfig',0
 cmd_netstat db 'netstat',0
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
+netstat_arp db '  ARP frames copied: 0x',0
+netstat_ipv4 db '  IPv4 frames copied: 0x',0
+netstat_other db '  Other Ethernet frames copied: 0x',0
 net_rx_frames dd 0
 net_rx_dropped dd 0
 net_rx_curr db 0
