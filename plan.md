@@ -81,6 +81,8 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Polling is used before enabling the NIC's PCI IRQ line, keeping the first receive implementation independent of IRQ10/PIC cascade handling.
 - Next: verify frame copying with real guest traffic, implement Ethernet transmission and ARP request/reply handling, then IPv4. Keep DHCP, DNS, TCP, and HTTP as subsequent layers; do not report internet connectivity until end-to-end guest tests pass.
 
+- Follow-up guest test exposed a stale-image delivery issue: the service worker cached v86's split `linux-<start>-<end>.iso` chunks even though it bypassed caching for the unsplit `linux.iso`. Updated the cache version and explicitly bypassed caching for every split guest-image chunk, so deployments cannot keep serving an older kernel from the PWA cache.
+
 ## Milestone 9 scope
 
 - Consume received Ethernet frames from the NIC ring and add the required interrupt/polling path.
