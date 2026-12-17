@@ -40,6 +40,8 @@
   let serialDrawerOpen = false;
   let virtualKeyboardOpen = false;
   let pendingUrl = "";
+  let guestBrowserMode = false;
+  let pageLoadSequence = 0;
   const addressHistory = [];
   let historyIndex = -1;
 
@@ -235,6 +237,9 @@
   function normalizeUrl(value) {
     let url = value.trim();
     if (!url) return null;
+    if (/^(\.\.\/|\.\/|\/)/.test(url)) {
+      try { return new URL(url, location.href).href; } catch { return null; }
+    }
     if (!/^[a-zA-Z][a-zA-Z\d+.-]*:/.test(url)) {
       url = /^(localhost|\d{1,3}(\.\d{1,3}){3}|\[[\da-f:]+\])(:\d+)?([/?#]|$)/i.test(url)
         ? "http://" + url
@@ -251,6 +256,50 @@
     return "'" + value.replace(/'/g, "'\\''") + "'";
   }
 
+  function waitForGuestBrowserMode(timeoutMs = 10000) {
+    if (guestBrowserMode) return Promise.resolve();
+    emulator.serial0_send("webview\n");
+    return new Promise((resolve, reject) => {
+      const started = Date.now();
+      const poll = () => {
+        if (guestBrowserMode) return resolve();
+        if (Date.now() - started > timeoutMs) return reject(new Error("Guest browser display did not acknowledge browser mode."));
+        setTimeout(poll, 25);
+      };
+      poll();
+    });
+  }
+
+  async function sendGuestPage(html, sequence) {
+    const ascii = html.replace(/[^\x00-\x7F]/g, "?");
+    const bytes = new TextEncoder().encode(ascii);
+    if (bytes.length > 65535) throw new Error("Page is too large for the current guest HTML transfer limit.");
+    const header = "\x02" + bytes.length.toString(16).toUpperCase().padStart(4, "0") + "\n";
+    emulator.serial0_send(header);
+    for (let offset = 0; offset < bytes.length; offset += 8) {
+      if (sequence !== pageLoadSequence) return;
+      const chunk = bytes.subarray(offset, Math.min(offset + 8, bytes.length));
+      emulator.serial0_send(String.fromCharCode(...chunk));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  async function loadGuestPage(url) {
+    const sequence = ++pageLoadSequence;
+    setStatus("Loading page", "loading");
+    appendSerial("[WebViewOS] Fetching " + url + "\n");
+    const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
+    if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
+    const source = await response.text();
+    const parsed = new DOMParser().parseFromString(source, "text/html");
+    parsed.querySelectorAll("script, style, noscript").forEach((node) => node.remove());
+    const body = parsed.body ? parsed.body.innerHTML : source;
+    await waitForGuestBrowserMode();
+    if (sequence !== pageLoadSequence) return;
+    await sendGuestPage(body, sequence);
+    appendSerial("[WebViewOS] Sent " + new TextEncoder().encode(body).length + " HTML bytes to the guest renderer.\n");
+  }
+
   function navigate(url, addHistory = true) {
     const normalized = normalizeUrl(url);
     if (!normalized) {
@@ -263,14 +312,15 @@
       addressHistory.push(normalized);
       historyIndex = addressHistory.length - 1;
     }
-    if (!emulator || !vmReady) {
+    if (!emulator || !osBooted) {
       pendingUrl = normalized;
-      appendSerial("[WebVM] URL saved; this WebViewOS build does not have a browser engine yet: " + normalized + "\n");
+      appendSerial("[WebVM] URL queued until the guest OS is ready: " + normalized + "\n");
       return;
     }
-    // Send URLs over the emulated COM1 UART. Never type into the boot console.
-    emulator.serial0_send(normalized + "\n");
-    appendSerial("\n[WebVM] Sent URL over guest serial: " + normalized + "\n");
+    loadGuestPage(normalized).catch((error) => {
+      setStatus("Page load failed", "error");
+      appendSerial("[WebViewOS] Page load error: " + (error.message || String(error)) + "\n");
+    });
   }
 
   function sendTerminalCommand(command) {
@@ -377,11 +427,19 @@
         setStatus("Guest startup failed", "error");
         progress("Guest browser failed to start", reason, 0);
       }
+      if (text.includes("WEBVIEW_MODE_READY")) guestBrowserMode = true;
+      if (text.includes("WEBVIEW_PAGE_RENDERED")) {
+        setStatus("Page rendered in WebViewOS", "ready");
+        logDiagnostic("info", "guest", "The guest HTML text renderer completed the page transfer and display pass.");
+      }
       if (text.includes("WEBVIEW_OS_BOOTED")) {
         osBooted = true;
         clearTimeout(startupWatchdog);
-        setStatus("WebViewOS booted · browser engine pending", "ready");
+        setStatus("WebViewOS booted · guest renderer ready", "ready");
         logDiagnostic("info", "guest", "Custom WebViewOS assembly kernel booted and reported readiness.");
+        const queued = pendingUrl || normalizeUrl($("address").value);
+        pendingUrl = "";
+        if (queued) setTimeout(() => navigate(queued, false), 0);
       }
       if (text.includes("WEBVIEW_READY")) {
         vmReady = true;
