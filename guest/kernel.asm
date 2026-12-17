@@ -2926,6 +2926,14 @@ browser_render_begin:
     ret
 
 browser_render_byte:
+    ; The host DOM adapter sends normalized document text. Keep line breaks
+    ; and tabs so paragraphs and list items retain a readable block layout.
+    cmp al, 10
+    je .line_break
+    cmp al, 13
+    je .done
+    cmp al, 9
+    je .tab
     cmp al, '<'
     jne .not_tag_start
     mov byte [browser_tag_state], 1
@@ -2951,6 +2959,17 @@ browser_render_byte:
     mov byte [browser_tag_state], 2
 .done:
     ret
+.line_break:
+    call newline
+    ret
+.tab:
+    mov al, ' '
+    call browser_draw_character
+    mov al, ' '
+    call browser_draw_character
+    mov al, ' '
+    call browser_draw_character
+    ret
 .visible_text:
     cmp al, 32
     jb .done
@@ -2958,6 +2977,10 @@ browser_render_byte:
     jbe .draw
     mov al, '?'
 .draw:
+    call browser_draw_character
+    ret
+
+browser_draw_character:
     cmp byte [vbe_mode_active], 0
     je .text_mode
     call gfx_put_char
