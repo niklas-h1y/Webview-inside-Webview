@@ -486,6 +486,16 @@
 
   function markdownReaderResponseToHtml(markdown, baseUrl) {
     const escapeHtml = (value) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const inline = (value) => {
+      let text = escapeHtml(value);
+      text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      text = text.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+      text = text.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      text = text.replace(/_([^_]+)_/g, '<em>$1</em>');
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^ )]+)\)/g, (_, label, href) =>
+        '<a href="' + href.replace(/&amp;/g, "&amp;").replace(/"/g, "&quot;") + '">' + label + '</a>');
+      return text;
+    };
     const lines = markdown.replace(/\r/g, "").split("\n");
     const contentStart = lines.findIndex((line) => /^Markdown Content:\s*/i.test(line));
     const bodyLines = contentStart >= 0 ? lines.slice(contentStart + 1) : lines.filter((line) => !/^(Title|URL Source|Published Time):/i.test(line));
@@ -495,7 +505,7 @@
     const flushParagraph = () => {
       if (!paragraph.length) return;
       const text = paragraph.join(" ").trim();
-      if (text) out.push("<p>" + escapeHtml(text) + "</p>");
+      if (text) out.push("<p>" + inline(text) + "</p>");
       paragraph = [];
     };
     for (const raw of bodyLines) {
@@ -507,15 +517,20 @@
       }
       const heading = /^(#{1,6})\s+(.+)$/.exec(line);
       const item = /^(?:[-*+]\s+|\d+\.\s+)(.+)$/.exec(line);
+      const quote = /^>\s?(.*)$/.exec(line);
       if (heading) {
         flushParagraph();
         if (inList) { out.push("</ul>"); inList = false; }
         const level = heading[1].length;
-        out.push("<h" + level + ">" + escapeHtml(heading[2]) + "</h" + level + ">");
+        out.push("<h" + level + ">" + inline(heading[2]) + "</h" + level + ">");
       } else if (item) {
         flushParagraph();
         if (!inList) { out.push("<ul>"); inList = true; }
-        out.push("<li>" + escapeHtml(item[1]) + "</li>");
+        out.push("<li>" + inline(item[1]) + "</li>");
+      } else if (quote) {
+        flushParagraph();
+        if (inList) { out.push("</ul>"); inList = false; }
+        out.push("<blockquote>" + inline(quote[1]) + "</blockquote>");
       } else {
         if (inList) { out.push("</ul>"); inList = false; }
         paragraph.push(line);
@@ -523,7 +538,19 @@
     }
     flushParagraph();
     if (inList) out.push("</ul>");
-    return '<!doctype html><html><head><base href="' + escapeHtml(baseUrl) + '"></head><body>' + out.join("\n") + '</body></html>';
+    const css = [
+      "body { color: #ffffff; }",
+      "h1 { color: #55ffff; font-size: 24px; }",
+      "h2 { color: #55ff55; font-size: 18px; }",
+      "h3, h4, h5, h6 { color: #ffff55; }",
+      "a { color: #5588ff; }",
+      "strong { color: #ffffff; }",
+      "em { color: #55ffff; }",
+      "blockquote { color: #55ffff; }",
+      "li { color: #ffffff; }"
+    ].join("\n");
+    return '<!doctype html><html><head><base href="' + escapeHtml(baseUrl) + '"><style>' +
+      css + '</style></head><body>' + out.join("\n") + '</body></html>';
   }
 
   async function loadGuestPage(url) {
