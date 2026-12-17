@@ -136,3 +136,10 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - Pressing the matching function key is intercepted by the PWA and loads that link through the same host-fetch-to-guest-render bridge. This provides basic link navigation without pretending the guest kernel has a native HTML engine.
 - Link navigation still depends on browser Fetch/CORS access to the destination. JavaScript, CSS layout, images, and native guest networking are not implemented by this bridge.
 - Build/deployment must succeed and the demo link must be opened from the guest display before this milestone is marked verified.
+
+
+### Mobile link controls
+
+- The PWA now also exposes extracted page links as touch buttons in a compact bar above the guest display.
+- Function-key shortcuts remain available on physical keyboards, but mobile users can tap the page-link buttons instead.
+- This is a host-side touch control for the same guest-page navigation bridge, not a native guest touchscreen pointer implementation.
