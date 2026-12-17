@@ -37,7 +37,7 @@ jobs:
             -fno-stack-protector -fno-asynchronous-unwind-tables \
             -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror -c guest/kernel.c -o build/kernel-c.o
           ld -m elf_i386 -Ttext 0x16000 --oformat binary \
-            -e c_kernel_probe -o build/kernel-c.bin build/kernel-c.o
+            -e c_kernel_entry -o build/kernel-c.bin build/kernel-c.o
           test "$(stat -c%s build/boot.bin)" -eq 512
           test "$(stat -c%s build/kernel-nasm.bin)" -le 24576
           test "$(stat -c%s build/kernel-c.bin)" -gt 0
