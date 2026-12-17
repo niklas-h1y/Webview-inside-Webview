@@ -240,10 +240,11 @@ protected_entry:
 
     call serial_init
     ; First mixed-language ABI check: call freestanding i386 C at 0x16000.
-    push dword 0
+    push dword 0              ; emit callback (unused by operation 0)
+    push dword 0              ; C entry operation: ABI probe
     mov eax, 0x00016000
     call eax
-    add esp, 4
+    add esp, 8
     cmp eax, 0x43505242
     jne .c_runtime_unavailable
     mov esi, c_runtime_ready_text
