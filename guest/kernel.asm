@@ -651,7 +651,6 @@ read_key:
     movzx eax, byte [keyboard_tail]
     mov al, [keyboard_buffer + eax]
     inc byte [keyboard_tail]
-    and byte [keyboard_tail], 31
     sti
     cmp al, 0x2A
     je .shift_down
@@ -1044,7 +1043,6 @@ irq_keyboard:
     mov bl, [keyboard_head]
     mov dl, bl
     inc dl
-    and dl, 31
     cmp dl, [keyboard_tail]
     je .drop
     movzx edi, bl
@@ -1128,7 +1126,7 @@ idtr:
 timer_ticks dd 0
 keyboard_head db 0
 keyboard_tail db 0
-keyboard_buffer times 32 db 0
+keyboard_buffer times 256 db 0
 shift_state db 0
 caps_lock_state db 0
 exception_text db '  FATAL: CPU exception; system halted.',10,0
