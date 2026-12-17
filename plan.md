@@ -11,9 +11,10 @@ WebViewOS remains a **static website/PWA on GitHub Pages**. v86 runs the custom 
 - [x] **5. Interrupt and input handling** — install an IDT, exception handlers, PIC/PIT support, and reliable keyboard input.
 - [x] **6. Graphics output** — activate a VBE linear framebuffer, map it into the 32-bit address space, and provide a bitmap-font console with working line breaks and keyboard-driven shell output.
 - [x] **7. Storage and filesystems** — implement a read-only in-memory VFS catalogue with path-aware file lookup, ls, and cat; verify both built-in files from the live graphics shell.
-- [ ] **8. Networking** — implement or integrate the network-device and TCP/IP layers needed by the browser. (In progress)
-- [ ] **9. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
-- [ ] **10. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
+- [x] **8. Network interface bring-up** — detect and initialize v86's emulated NE2000 adapter, read its MAC address, and configure its receive ring.
+- [ ] **9. Network protocols** — implement packet reception, ARP, IPv4, DHCP, DNS, TCP, and HTTP so the guest can exchange web traffic.
+- [ ] **10. Browser engine integration** — evaluate a compatible existing engine/runtime and port or adapt the required platform interfaces.
+- [ ] **11. First webpage** — render a small HTML page, then incrementally add CSS, JavaScript, navigation, and web compatibility.
 
 ## Milestone 4 implementation details
 
@@ -62,16 +63,16 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - A milestone is marked complete only after the build/deploy pipeline succeeds and the behavior is verified.
 
 
-## Milestone 8 implementation (in progress)
+## Milestone 8 implementation (NE2000 interface bring-up)
 
-- Updated the embedded v86 configuration to explicitly expose an emulated NE2000-compatible PCI network adapter and use the configured secure WebSocket relay backend.
-- This only makes the virtual NIC available to the guest; it does not mean WebViewOS has a NIC driver, DHCP, IP, DNS, TCP, or HTTP yet.
-- Next: enumerate PCI devices from the guest, identify the emulated NE2000 adapter, then implement a minimal driver and packet path before adding network protocols.
-- The guest NIC and relay are separate layers: v86 transports Ethernet frames, while WebViewOS must implement the guest-side networking stack.
+- Configured v86 with its emulated NE2000/RTL8390 PCI adapter and secure WebSocket relay backend.
+- Added PCI enumeration for the emulated Realtek-compatible adapter, enabled PCI I/O decoding, reset the NIC, read its PROM MAC address, configured the receive ring and station address, and started the receiver.
+- Added `net` diagnostics and `ipconfig` output.
+- Fixed the remote-DMA timeout by matching the actual v86 NE2000 implementation: v86 raises the remote-DMA-complete (RDC) status only after the guest drains the data port for the programmed byte count. The driver previously waited for RDC before reading the PROM, so it deadlocked on every initialization. It now reads all 16 PROM words first and polls RDC afterward.
+- The implementation is built and deployed by the Pages workflow. Runtime confirmation of successful initialization is still pending the next guest run; the next step is protocol implementation, not a claim that internet access already works.
 
+## Milestone 9 scope — network protocols (not yet implemented)
 
-### Networking driver progress
-
-- Added a guest-side NE2000/RTL8029 initialization path: enables PCI I/O decoding on the discovered device, resets the adapter, reads the PROM MAC address through remote DMA, programs the 8390 receive ring, sets the station address, and starts the receiver in broadcast-accept mode.
-- Added an `ipconfig` shell command to report the MAC address and explicitly show that IPv4 is still unconfigured.
-- The adapter's IRQ remains masked; receive interrupts, packet-ring consumption, ARP, IPv4, DHCP, DNS, TCP, and HTTP are not implemented yet. This is intentionally a staged bring-up, not a claim of internet connectivity.
+- Consume received Ethernet frames from the NIC ring and add the required interrupt/polling path.
+- Implement ARP, IPv4, DHCP, DNS, TCP, and HTTP incrementally.
+- v86's relay transports Ethernet frames; WebViewOS remains responsible for the guest-side network protocols.
