@@ -35,7 +35,8 @@ jobs:
           nasm -f bin guest/kernel.asm -o build/kernel-nasm.bin
           gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \
             -fno-stack-protector -fno-asynchronous-unwind-tables \
-            -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror -c guest/kernel.c -o build/kernel-c.o
+            -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror \\
+            -ffunction-sections -fdata-sections -c guest/kernel.c -o build/kernel-c.o
           ld -m elf_i386 -T guest/kernel.ld --oformat binary \
             -o build/kernel-c.bin build/kernel-c.o
           test "$(stat -c%s build/boot.bin)" -eq 512
@@ -100,6 +101,7 @@ jobs:
           test -s guest/kernel.asm
           test -s guest/kernel.c
           test -s guest/include/webviewos.h
+          test -s guest/kernel.ld
           test -s iso/linux.iso
           test -s iso/linux.iso.size
           test -s v86/libv86.js
