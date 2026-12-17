@@ -287,9 +287,47 @@
     panel.hidden = activePageLinks.length === 0;
   }
 
+  function cssColorIndex(value) {
+    const named = { black:0, red:1, green:2, yellow:3, blue:4, magenta:5, cyan:6, white:7, gray:7, grey:7, orange:3, purple:5, teal:6, navy:4 };
+    const text = value.toLowerCase().trim();
+    if (Object.prototype.hasOwnProperty.call(named, text)) return named[text];
+    let raw = text;
+    if (/^#[0-9a-f]{3}$/i.test(raw)) raw = "#" + raw.slice(1).split("").map(c=>c+c).join("");
+    if (/^#[0-9a-f]{6}$/i.test(raw)) {
+      const r=parseInt(raw.slice(1,3),16), g=parseInt(raw.slice(3,5),16), b=parseInt(raw.slice(5,7),16);
+      if(r>190&&g>190&&b>190)return 7;
+      if(r>g*1.35&&r>b*1.35)return 1;
+      if(g>r*1.25&&g>b*1.25)return 2;
+      if(b>r*1.25&&b>g*1.25)return 4;
+      if(r>180&&g>90&&b<90)return 3;
+      if(r>100&&b>100)return 5;
+      if(g>100&&b>100)return 6;
+      return 0;
+    }
+    const rgb=text.match(/^rgb\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*\\)$/);
+    if(rgb)return cssColorIndex("#"+rgb.slice(1).map(v=>Number(v).toString(16).padStart(2,"0")).join(""));
+    return null;
+  }
+
   function extractGuestDocument(source, baseUrl) {
     const parsed = new DOMParser().parseFromString(source, "text/html");
-    parsed.querySelectorAll("script, style, noscript, template, svg, canvas").forEach((node) => node.remove());
+    // Basic embedded/inline CSS color subset.
+    const cssRules = [];
+    parsed.querySelectorAll("style").forEach((styleNode) => {
+      for (const match of (styleNode.textContent || "").matchAll(/([^{}]+)\\{([^{}]+)\\}/g)) {
+        const color = match[2].match(/(?:^|;)\\s*color\\s*:\\s*([^;]+)/i);
+        if (color) {
+          const palette = cssColorIndex(color[1].trim());
+          if (palette !== null) cssRules.push({ selector: match[1].trim(), palette });
+        }
+      }
+    });
+    parsed.querySelectorAll("style, script, noscript, template, svg, canvas").forEach((node) => node.remove());
+    const styledNodes = new Map();
+    for (const rule of cssRules) {
+      try { parsed.querySelectorAll(rule.selector).forEach((node) => styledNodes.set(node, rule.palette)); } catch (_) {}
+    }
+
     const blocks = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DIV", "DL", "DT", "DD", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "TR", "UL"]);
     const output = [];
     const links = [];
@@ -304,8 +342,13 @@
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const tag = node.tagName;
+      const inlineColor = node.style && node.style.color ? cssColorIndex(node.style.color) : null;
+      const ruleColor = styledNodes.get(node);
+      const selectedColor = inlineColor !== null ? inlineColor : ruleColor;
+      if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, selectedColor));
       if (tag === "BR" || tag === "HR") output.push("\n");
       if (blocks.has(tag)) output.push("\n");
+      if (selectedColor !== undefined && selectedColor !== null) output.push(String.fromCharCode(0x1C, 7));
       if (tag === "LI") output.push("* ");
       if (tag === "IMG") {
         const alt = node.getAttribute("alt");
