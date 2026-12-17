@@ -24,7 +24,7 @@ jobs:
       - name: Install WebViewOS build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm xorriso
+          sudo apt-get install -y nasm xorriso gcc binutils
 
       - name: Assemble the WebViewOS boot sector and kernel
         shell: bash
@@ -32,9 +32,21 @@ jobs:
           set -euo pipefail
           mkdir -p build iso v86
           nasm -f bin guest/boot.asm -o build/boot.bin
-          nasm -f bin guest/kernel.asm -o build/kernel.bin
+          nasm -f bin guest/kernel.asm -o build/kernel-nasm.bin
+          gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \\
+            -fno-stack-protector -fno-asynchronous-unwind-tables \\
+            -fno-unwind-tables -fno-builtin -c guest/kernel.c -o build/kernel-c.o
+          ld -m elf_i386 -Ttext 0x16000 --oformat binary \\
+            -e c_kernel_probe -o build/kernel-c.bin build/kernel-c.o
           test "$(stat -c%s build/boot.bin)" -eq 512
-          test "$(stat -c%s build/kernel.bin)" -le 24576
+          test "$(stat -c%s build/kernel-nasm.bin)" -le 24576
+          test "$(stat -c%s build/kernel-c.bin)" -gt 0
+          test "$(stat -c%s build/kernel-c.bin)" -le 8192
+          # Reserve 24 KiB for NASM; C is linked at the next physical address.
+          cp build/kernel-nasm.bin build/kernel.bin
+          truncate -s 24576 build/kernel.bin
+          cat build/kernel-c.bin >> build/kernel.bin
+          test "$(stat -c%s build/kernel.bin)" -le 32768
 
           # Build a standard 1.44 MB El Torito floppy-emulation image.
           dd if=/dev/zero of=build/webviewos.img bs=512 count=2880 status=none
@@ -85,6 +97,7 @@ jobs:
           test -s plan.md
           test -s guest/boot.asm
           test -s guest/kernel.asm
+          test -s guest/kernel.c
           test -s iso/linux.iso
           test -s iso/linux.iso.size
           test -s v86/libv86.js
