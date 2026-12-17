@@ -35,13 +35,14 @@ jobs:
           nasm -f bin guest/kernel.asm -o build/kernel-nasm.bin
           gcc -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie \
             -fno-stack-protector -fno-asynchronous-unwind-tables \
-            -fno-unwind-tables -fno-builtin -c guest/kernel.c -o build/kernel-c.o
+            -fno-unwind-tables -fno-builtin -Wall -Wextra -Werror -c guest/kernel.c -o build/kernel-c.o
           ld -m elf_i386 -Ttext 0x16000 --oformat binary \
             -e c_kernel_probe -o build/kernel-c.bin build/kernel-c.o
           test "$(stat -c%s build/boot.bin)" -eq 512
           test "$(stat -c%s build/kernel-nasm.bin)" -le 24576
           test "$(stat -c%s build/kernel-c.bin)" -gt 0
           test "$(stat -c%s build/kernel-c.bin)" -le 8192
+          test -z "$(nm -u build/kernel-c.o)"
           # Reserve 24 KiB for NASM; C is linked at the next physical address.
           cp build/kernel-nasm.bin build/kernel.bin
           truncate -s 24576 build/kernel.bin
