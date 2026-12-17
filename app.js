@@ -514,8 +514,12 @@
       }
       source = await readerResponse.text();
       const contentType = readerResponse.headers.get("content-type") || "";
-      if (!contentType.toLowerCase().includes("html") || !/<html[\s>]/i.test(source)) {
-        throw new Error("The HTML reader bridge did not return a page document (content type: " + (contentType || "unknown") + ").");
+      // Reader may label its HTML representation as text/plain. Validate
+      // the body itself instead of requiring an HTML MIME type.
+      if (!/(?:<!doctype\s+html|<html[\s>])/i.test(source)) {
+        const preview = source.slice(0, 180).replace(/\s+/g, " ").trim();
+        throw new Error("Reader returned no HTML document (HTTP " + readerResponse.status +
+          ", content type: " + (contentType || "unknown") + "). Response starts: " + preview);
       }
       transport = "Google HTML reader bridge";
       appendSerial("[WebViewOS] Google HTML retrieved through the reader bridge; scripts are not executed by the guest renderer.\n");
