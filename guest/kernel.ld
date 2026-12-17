@@ -2,7 +2,7 @@
 ENTRY(c_kernel_entry)
 SECTIONS
 {
-    . = 0x00016000;
+    . = 0x00100000;
     .text : { KEEP(*(.text.c_kernel_entry)) *(.text .text.*) }
     .rodata : { *(.rodata .rodata.*) }
     .data : { *(.data .data.*) }
