@@ -289,7 +289,7 @@
     });
     panel.hidden = activePageLinks.length === 0 && !activePageText;
     $("page_scroll_controls").hidden = !activePageText;
-    $("page_scroll_position").textContent = activePageText ? `Lines ${pageLineOffset + 1}–${Math.min(pageLineOffset + PAGE_WINDOW_LINES, activePageText.split("\\n").length)} of ${activePageText.split("\\n").length}` : "";
+    $("page_scroll_position").textContent = activePageText ? `Lines ${pageLineOffset + 1}–${Math.min(pageLineOffset + PAGE_WINDOW_LINES, activePageText.split("\n").length)} of ${activePageText.split("\\n").length}` : "";
     $("page_scroll_up").disabled = pageLineOffset <= 0;
     $("page_scroll_down").disabled = !activePageText || pageLineOffset + PAGE_WINDOW_LINES >= activePageText.split("\\n").length;
   }
