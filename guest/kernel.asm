@@ -821,6 +821,7 @@ ipconfig_mac db '  MAC address: ',0
 ipconfig_ipv4_pending db '  IPv4 address: not configured (DHCP not implemented yet).',10,0
 net_found db 0
 net_initialized db 0
+net_pci_device db 0
 net_bar0 dd 0
 net_io_base dw 0
 net_reset_value db 0
@@ -1096,6 +1097,7 @@ pci_find_ne2k:
     cmp ax, 0x8029
     jne .next_device
     mov byte [net_found], 1
+    mov [net_pci_device], bl
     ; Read BAR0 (configuration offset 0x10).
     mov eax, 0x80000010
     mov edx, ebx
@@ -1188,8 +1190,10 @@ interrupts_init:
 ; stored in alternating bytes in the first twelve PROM bytes.
 ne2k_init:
     mov byte [net_initialized], 0
+    movzx eax, byte [net_pci_device]
+    shl eax, 11
+    or eax, 0x80000004
     mov dx, 0xCF8
-    mov eax, 0x80000004
     out dx, eax
     mov dx, 0xCFC
     in ax, dx
