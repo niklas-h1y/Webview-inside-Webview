@@ -80,7 +80,7 @@ int main(void)
 
     {
         char formatted[64], *end = (char *)0;
-        if (wos_snprintf(formatted, sizeof(formatted), "h=%02x n=%d", 10u, -7) != 10)
+        if (wos_snprintf(formatted, sizeof(formatted), "h=%02x n=%d", 10u, -7) != 9)
             return 9;
         if (strcmp(formatted, "h=0a n=-7") != 0) return 10;
         if (wos_strtol("-123", &end, 10) != -123 || *end != 0) return 11;
