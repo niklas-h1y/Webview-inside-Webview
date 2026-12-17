@@ -240,8 +240,8 @@ A milestone is complete only after the guest actually renders or interacts with 
 - Reserved a fixed 24 KiB region for the existing NASM kernel and linked the C module at physical address `0x16000`; the protected-mode kernel calls it using the i386 cdecl-compatible stack convention and checks a return signature before printing a boot message.
 - Extended the floppy boot-sector reads to load 32 KiB so the C module is present in guest memory after the NASM region.
 - The six-byte C function was independently compiled and inspected locally; its machine code returns the expected `0x43505242` signature. This validates the tiny module's generated code, not yet its execution inside v86.
-- **Status:** the freestanding C ABI build and Pages deployment completed successfully in GitHub Actions (run 256). Guest execution still awaits a visual boot-banner check.
-- Added a first C-side HTML tokenizer smoke test, exposed through the guest shell command `cweb`. It recognizes a deliberately small subset of headings, paragraphs, list items, line breaks, and a few HTML entities, then streams text and existing style markers through a NASM callback into the actual guest framebuffer. This is a bring-up parser only, not an HTML5 engine.
+- **Status:** the expanded freestanding C module, compact fixed-address linker layout, bootloader image, and GitHub Pages deployment all completed successfully in GitHub Actions (run 273). The guest has not yet been visually tested after these changes.
+- Added a first C-side HTML tokenizer smoke test, exposed through the guest shell command `cweb`. It recognizes a deliberately small subset of headings, paragraphs, list items, line breaks, and a few HTML entities, then streams text and existing style markers through a NASM callback into the actual guest framebuffer. The C dispatcher is explicitly linked at physical address `0x16000`, which the kernel calls using cdecl. This is a bring-up parser only, not an HTML5 engine.
 - Added strict C compiler warnings and a link-time check that the C object has no undefined external symbols. The parser demo is not considered guest-verified until it is exercised in v86.
 
 ## Browser engine research notes
@@ -253,7 +253,7 @@ A milestone is complete only after the guest actually renders or interacts with 
 
 ## Freestanding C runtime and heap foundation (implemented; guest verification pending)
 
-- Added a shared C API header at `guest/include/webviewos.h`.
+- Added a shared C API header at `guest/include/webviewos.h` and compact linker script `guest/kernel.ld` that guarantees `c_kernel_entry` is the first code at `0x16000`.
 - Added freestanding `c_memset`, `c_memcpy`, and `c_strlen` routines plus an 8-byte-aligned bump allocator (`c_malloc`) and reset operation (`c_heap_reset`).
 - Reserved physical memory `0x00200000..0x002FFFFF` as a 1 MiB temporary C heap; moved the frame allocator start to `0x00300000` so the regions do not overlap.
 - The C HTML smoke-test now copies its source into the guest heap before parsing, exercising the C memory and allocation layer.
