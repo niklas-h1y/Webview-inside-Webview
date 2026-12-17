@@ -12,7 +12,10 @@
     bios: { url: "./v86/seabios.bin" },
     vga_bios: { url: "./v86/vgabios.bin" },
     cdrom: { url: "./iso/linux.iso" },
-    network_relay_url: "wss://relay.widgetry.org/",
+    net_device: {
+      type: "ne2k",
+      relay_url: "wss://relay.widgetry.org/"
+    },
     screen_container: $("screen_container"),
     autostart: false
   };
