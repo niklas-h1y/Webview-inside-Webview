@@ -90,3 +90,5 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - v86's relay transports Ethernet frames; WebViewOS remains responsible for the guest-side network protocols.
 
 - Follow-up: strengthened service-worker update delivery after the first cache-bypass fix did not reach the guest test browser. Registration now disables the browser HTTP cache for service-worker script updates and explicitly calls `registration.update()`; the PWA cache version is bumped again to v4. This addresses stale service-worker script delivery as well as stale split ISO chunks.
+
+- Follow-up delivery hardening: the split ISO request bypass now uses `cache: "no-store"` as well as bypassing service-worker CacheStorage. This prevents the browser's own HTTP cache from reusing an old response for stable `linux-<start>-<end>.iso` URLs after deployment. Re-test the guest kernel version/output after the next Pages deployment.
