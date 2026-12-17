@@ -68,6 +68,18 @@ gcc -m32 -std=c99 -Wall -Wextra -Werror \
   -Wl,--end-group -o "$WORK/libcss-smoke"
 "$WORK/libcss-smoke"
 
+# Prove every object in the upstream archives can link without a host libc.
+# GCC's compiler support library is retained for 64-bit integer division helpers.
+gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
+  -fno-stack-protector -fno-builtin -Wl,-e,_start \
+  -Wl,--build-id=none -o "$WORK/netsurf-link-smoke" \
+  "$ROOT/tools/netsurf-link-smoke.c" "$ROOT/guest/netsurf_runtime.c" \
+  -Wl,--whole-archive "$PREFIX/lib/libwapcaplet.a" \
+  "$PREFIX/lib/libparserutils.a" "$PREFIX/lib/libhubbub.a" \
+  "$PREFIX/lib/libdom.a" "$PREFIX/lib/libcss.a" \
+  -Wl,--no-whole-archive -lgcc
+echo "PASS: all NetSurf archive objects link with the freestanding guest runtime."
+
 echo "== i386 archive sizes =="
 du -b "$PREFIX"/lib/*.a
 
