@@ -11,9 +11,8 @@ start:
     sti
     mov [boot_drive], dl
 
-    ; Load 48 kernel sectors (24 KiB) from the floppy image. BIOS reads
-    ; are split at track boundaries: 17 sectors on track 0/head 0,
-    ; 18 on track 0/head 1, then 13 on track 1/head 0.
+    ; Load 64 kernel sectors (32 KiB). BIOS reads are split at floppy
+    ; track boundaries so no request crosses a track.
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
@@ -42,10 +41,22 @@ start:
     mov es, ax
     mov bx, 35*512
     mov ah, 0x02
-    mov al, 13
+    mov al, 18
     mov ch, 1
     mov cl, 1
     mov dh, 0
+    mov dl, [boot_drive]
+    int 0x13
+    jc disk_error
+
+    mov ax, 0x1000
+    mov es, ax
+    mov bx, 53*512
+    mov ah, 0x02
+    mov al, 11
+    mov ch, 1
+    mov cl, 1
+    mov dh, 1
     mov dl, [boot_drive]
     int 0x13
     jc disk_error
