@@ -910,11 +910,14 @@ gfx_put_char:
 .background:
     cmp byte [gfx_bpp], 32
     jne .background24
-    mov dword [eax], 0
+    mov edx, [browser_background_color]
+    mov [eax], edx
     jmp .pixel_done
 .background24:
-    mov word [eax], 0
-    mov byte [eax+2], 0
+    mov edx, [browser_background_color]
+    mov word [eax], dx
+    shr edx, 16
+    mov byte [eax+2], dl
 .pixel_done:
     shl byte [gfx_glyph_row], 1
     inc ecx
@@ -1177,6 +1180,7 @@ browser_tag_state db 0
 browser_tag_closing db 0
 browser_style_state db 0
 browser_text_color dd 0x00FFFFFF
+browser_background_color dd 0
 browser_color_palette dd 0x00888888, 0x00FF5555, 0x0055FF55, 0x00FFFF55, 0x005588FF, 0x00FF55FF, 0x0055FFFF, 0x00FFFFFF
 netstat_header db '  Ethernet frames received: 0x',0
 netstat_dropped db '  Invalid receive headers: 0x',0
@@ -2929,6 +2933,7 @@ browser_render_begin:
 .text_only:
     mov byte [browser_style_state], 0
     mov dword [browser_text_color], 0x00FFFFFF
+    mov dword [browser_background_color], 0
     mov esi, webview_page_header
     call puts
     ret
@@ -2936,16 +2941,27 @@ browser_render_begin:
 browser_render_byte:
     cmp byte [browser_style_state], 0
     je .style_marker
+    mov bl, [browser_style_state]
     mov byte [browser_style_state], 0
     cmp al, 7
     ja .done
     movzx eax, al
     mov eax, [browser_color_palette + eax*4]
+    cmp bl, 1
+    jne .set_background
     mov [browser_text_color], eax
+    ret
+.set_background:
+    mov [browser_background_color], eax
     ret
 .style_marker:
     cmp al, 0x1C
+    je .text_style_marker
+    cmp al, 0x1D
     jne .normal_byte
+    mov byte [browser_style_state], 2
+    ret
+.text_style_marker:
     mov byte [browser_style_state], 1
     ret
 .normal_byte:
