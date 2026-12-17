@@ -78,3 +78,13 @@ button:disabled{opacity:.45;cursor:wait}
 .diagnostic-filters input{flex:1}
 #serial_output{color:#c6d3e4}
 @media(max-width:650px){.diagnostics-drawer{height:min(65dvh,520px)}.drawer-heading{height:auto;min-height:42px;flex-wrap:wrap;gap:6px;padding:6px 8px}.drawer-actions{flex-wrap:wrap}.diagnostic-counts{width:100%;order:2}.diagnostic-filters{flex-wrap:wrap}.diagnostic-filters label{flex:1}.diagnostic-filters select{flex:1;max-width:100%}.diagnostic-filters input{flex-basis:100%}}
+
+
+/* Touch-accessible links extracted from the guest-rendered document */
+#page_links{display:flex;flex:0 0 auto;align-items:center;gap:10px;width:100%;padding:7px 10px;background:#111925;border-bottom:1px solid #293648;overflow:hidden}
+#page_links[hidden]{display:none}
+#page_links>strong{flex:0 0 auto;font-size:11px;color:#aab8ca;text-transform:uppercase;letter-spacing:.05em}
+#page_link_buttons{display:flex;flex:1 1 auto;gap:7px;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;padding:1px 2px 3px}
+#page_link_buttons button{flex:0 0 auto;min-height:36px;padding:7px 12px;background:#203653;border-color:#365b86;color:#e5f1ff;font-size:12px;touch-action:manipulation;white-space:nowrap}
+#page_link_buttons button:active{background:#2867bd}
+@media(max-width:600px){#page_links{align-items:flex-start;flex-direction:column;gap:5px;padding:6px 8px}#page_link_buttons{width:100%}#page_link_buttons button{min-height:40px;font-size:13px}}
