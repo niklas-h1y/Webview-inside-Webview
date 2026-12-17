@@ -852,11 +852,17 @@ newline:
     movzx eax, byte [browser_font_scale]
     shl eax, 3
     add [gfx_cursor_y], eax
-    mov eax, [gfx_cursor_y]
-    cmp eax, [gfx_height]
+    mov edx, [gfx_cursor_y]
+    cmp edx, [gfx_height]
     jb .newline_done
-    mov dword [gfx_cursor_y], 0
-    call gfx_clear
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    call gfx_scroll_up
+    mov edx, [gfx_height]
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    sub edx, eax
+    mov [gfx_cursor_y], edx
 .newline_done:
     ret
 .text_newline:
@@ -869,6 +875,30 @@ newline:
     imul eax, 160
     add eax, 0xB8000
     mov edi, eax
+    ret
+
+; Scroll the guest framebuffer upward by EAX pixel rows and clear the
+; newly exposed rows. The active font line height is 8 or 16 pixels.
+gfx_scroll_up:
+    pushad
+    mov ebp, eax
+    mov esi, [gfx_framebuffer]
+    mov edi, esi
+    mov ebx, [gfx_pitch]
+    imul eax, ebx
+    add esi, eax
+    movzx ecx, word [vbe_height]
+    sub ecx, ebp
+    imul ecx, ebx
+    shr ecx, 2
+    cld
+    rep movsd
+    mov ecx, ebx
+    imul ecx, ebp
+    shr ecx, 2
+    xor eax, eax
+    rep stosd
+    popad
     ret
 
 ; Draw a crisp native 8x8 BIOS-font character in white on black.
@@ -961,8 +991,14 @@ gfx_put_char:
     mov eax, [gfx_cursor_y]
     cmp eax, [gfx_height]
     jb .done
-    mov dword [gfx_cursor_y], 0
-    call gfx_clear
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    call gfx_scroll_up
+    mov edx, [gfx_height]
+    movzx eax, byte [browser_font_scale]
+    shl eax, 3
+    sub edx, eax
+    mov [gfx_cursor_y], edx
 .done:
     popad
     ret
