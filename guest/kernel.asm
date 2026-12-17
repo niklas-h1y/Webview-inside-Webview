@@ -344,6 +344,10 @@ protected_entry:
     mov ebp, cmd_ipconfig
     call match_command
     jnc .ipconfig
+    mov esi, input_buffer
+    mov ebp, cmd_netstat
+    call match_command
+    jnc .netstat
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -475,6 +479,28 @@ protected_entry:
     call newline
     mov esi, ipconfig_ipv4_pending
     call puts
+    jmp .next
+.netstat:
+    cmp byte [net_initialized], 0
+    jne .netstat_ready
+    call pci_find_ne2k
+    cmp byte [net_found], 0
+    je .net_missing
+    call ne2k_init
+    cmp byte [net_initialized], 0
+    je .net_init_failed
+.netstat_ready:
+    call ne2k_poll_receive
+    mov esi, netstat_header
+    call puts
+    mov eax, [net_rx_frames]
+    call print_hex32
+    call newline
+    mov esi, netstat_dropped
+    call puts
+    mov eax, [net_rx_dropped]
+    call print_hex32
+    call newline
     jmp .next
 .net_missing:
     mov esi, net_missing_text
@@ -805,7 +831,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -819,6 +845,17 @@ cmd_ls db 'ls',0
 cmd_cat db 'cat',0
 cmd_net db 'net',0
 cmd_ipconfig db 'ipconfig',0
+cmd_netstat db 'netstat',0
+netstat_header db '  Ethernet frames received: 0x',0
+netstat_dropped db '  Invalid receive headers: 0x',0
+net_rx_frames dd 0
+net_rx_dropped dd 0
+net_rx_curr db 0
+net_rx_boundary db 0
+net_rx_next db 0
+net_rx_status db 0
+net_rx_count dw 0
+net_rx_header times 4 db 0
 net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
 net_irq_text db '  PCI interrupt line: 0x',0
 net_init_text db '  NE2000 initialized; receive ring configured.',10,0
@@ -1193,6 +1230,124 @@ interrupts_init:
     out 0x21, al
     mov al, 0xFF
     out 0xA1, al
+    ret
+
+; Poll one packet from the NE2000 receive ring.
+; The ring is page 0x46..0x7F; BNRY points to the last consumed page and
+; CURR points to the next page the NIC will use. This first receive path
+; deliberately polls from the shell rather than enabling IRQ10 prematurely.
+ne2k_poll_receive:
+    pushad
+    cmp byte [net_initialized], 0
+    je .done
+    ; Read CURR from register page one.
+    mov dx, [net_io_base]
+    mov al, 0x62
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 7
+    in al, dx
+    mov [net_rx_curr], al
+    ; Read BNRY from register page zero.
+    mov dx, [net_io_base]
+    mov al, 0x22
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 3
+    in al, dx
+    mov [net_rx_boundary], al
+    ; The next unread page is BNRY+1, wrapping at PSTOP.
+    mov al, [net_rx_boundary]
+    inc al
+    cmp al, 0x80
+    jb .expected_ready
+    mov al, 0x46
+.expected_ready:
+    cmp al, [net_rx_curr]
+    je .done
+    mov [net_rx_next], al
+    ; Remote-DMA read the four-byte packet header at page:offset zero.
+    mov dx, [net_io_base]
+    add dx, 8
+    mov al, [net_rx_next]
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x0A
+    mov al, 4
+    out dx, al
+    inc dx
+    xor al, al
+    out dx, al
+    mov dx, [net_io_base]
+    mov al, 0x0A
+    out dx, al
+    mov dx, [net_io_base]
+    add dx, 0x10
+    in ax, dx
+    mov [net_rx_header], ax
+    in ax, dx
+    mov [net_rx_header+2], ax
+    ; As with PROM DMA, drain the complete transfer before checking RDC.
+    mov ecx, 100000
+.dma_wait:
+    mov dx, [net_io_base]
+    add dx, 7
+    in al, dx
+    test al, 0x40
+    jnz .dma_complete
+    loop .dma_wait
+    inc dword [net_rx_dropped]
+    jmp .done
+.dma_complete:
+    mov dx, [net_io_base]
+    add dx, 7
+    mov al, 0x40
+    out dx, al
+    mov al, [net_rx_header]
+    mov [net_rx_status], al
+    mov al, [net_rx_header+1]
+    mov [net_rx_next], al
+    mov ax, [net_rx_header+2]
+    mov [net_rx_count], ax
+    ; Reject malformed headers before trusting their next-page pointer.
+    test byte [net_rx_status], 1
+    jz .bad_header
+    cmp byte [net_rx_next], 0x46
+    jb .bad_header
+    cmp byte [net_rx_next], 0x80
+    jae .bad_header
+    cmp word [net_rx_count], 4
+    jb .bad_header
+    cmp word [net_rx_count], 1522
+    ja .bad_header
+    inc dword [net_rx_frames]
+    jmp .advance_ring
+.bad_header:
+    inc dword [net_rx_dropped]
+    ; On a malformed header, advance by one page to avoid wedging the ring.
+    mov al, [net_rx_boundary]
+    inc al
+    cmp al, 0x80
+    jb .bad_next_ready
+    mov al, 0x46
+.bad_next_ready:
+    mov [net_rx_next], al
+.advance_ring:
+    ; BNRY must be the page immediately before the packet's next-page field.
+    mov al, [net_rx_next]
+    dec al
+    cmp al, 0x45
+    ja .boundary_ready
+    mov al, 0x7F
+.boundary_ready:
+    mov dx, [net_io_base]
+    add dx, 3
+    out dx, al
+.done:
+    popad
     ret
 
 ; Initialize the 8390 core of the NE2000-compatible adapter using PIO.
