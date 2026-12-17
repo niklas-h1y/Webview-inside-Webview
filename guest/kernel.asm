@@ -336,6 +336,10 @@ protected_entry:
     mov ebp, cmd_cat
     call match_prefix
     jnc .cat
+    mov esi, input_buffer
+    mov ebp, cmd_net
+    call match_command
+    jnc .net
     cmp byte [input_length], 0
     je .next
     mov esi, unknown
@@ -401,6 +405,25 @@ protected_entry:
 .cat_not_found:
     mov esi, fs_not_found
 .cat_print:
+    call puts
+    jmp .next
+.net:
+    call pci_find_ne2k
+    cmp byte [net_found], 0
+    je .net_missing
+    mov esi, net_found_text
+    call puts
+    mov eax, [net_bar0]
+    call print_hex32
+    call newline
+    mov esi, net_irq_text
+    call puts
+    movzx eax, byte [net_irq]
+    call print_hex32
+    call newline
+    jmp .next
+.net_missing:
+    mov esi, net_missing_text
     call puts
     jmp .next
 .gfx:
@@ -728,7 +751,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
@@ -740,6 +763,13 @@ fs_info_content db '  System information',10,'  Kernel: 32-bit protected mode',1
 fs_not_found db '  File not found. Use ls to list files.',10,0
 cmd_ls db 'ls',0
 cmd_cat db 'cat',0
+cmd_net db 'net',0
+net_found_text db '  NE2000-compatible PCI adapter found. BAR0: 0x',0
+net_irq_text db '  PCI interrupt line: 0x',0
+net_missing_text db '  NE2000-compatible PCI adapter not found.',10,0
+net_found db 0
+net_bar0 dd 0
+net_irq db 0
 memory_text db '  E820 memory map loaded; paging: 4 MiB identity map.',10,'  Frame allocator: 4 KiB pages; type alloc to test.',10,0
 allocated_text db '  Allocated 4 KiB frame at 0x',0
 no_frames_text db '  No free physical frames available.',10,0
@@ -954,6 +984,53 @@ print_hex32:
     ret
 
  
+; Scan PCI bus 0 for the v86-emulated Realtek RTL8029/NE2000-compatible NIC.
+; PCI configuration mechanism #1 uses ports 0xCF8 (address) and 0xCFC (data).
+pci_find_ne2k:
+    mov byte [net_found], 0
+    xor ebx, ebx
+.scan_device:
+    mov eax, 0x80000000
+    mov edx, ebx
+    shl edx, 11
+    or eax, edx
+    mov dx, 0xCF8
+    out dx, eax
+    mov dx, 0xCFC
+    in eax, dx
+    cmp ax, 0x10EC
+    jne .next_device
+    shr eax, 16
+    cmp ax, 0x8029
+    jne .next_device
+    mov byte [net_found], 1
+    ; Read BAR0 (configuration offset 0x10).
+    mov eax, 0x80000010
+    mov edx, ebx
+    shl edx, 11
+    or eax, edx
+    mov dx, 0xCF8
+    out dx, eax
+    mov dx, 0xCFC
+    in eax, dx
+    mov [net_bar0], eax
+    ; Read the interrupt line at configuration offset 0x3C.
+    mov eax, 0x8000003C
+    mov edx, ebx
+    shl edx, 11
+    or eax, edx
+    mov dx, 0xCF8
+    out dx, eax
+    mov dx, 0xCFC
+    in eax, dx
+    mov [net_irq], al
+    ret
+.next_device:
+    inc ebx
+    cmp ebx, 32
+    jb .scan_device
+    ret
+
 ; ---------------------------------------------------------------------------
 ; Interrupt subsystem: IDT, CPU exception stubs, remapped PIC, PIT and IRQ
 ; keyboard input. The first implementation keeps handlers deliberately small.
