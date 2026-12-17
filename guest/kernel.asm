@@ -636,10 +636,10 @@ match_command:
 
 ; Poll the PS/2 controller and translate the small set of keys used by
 ; the shell commands. Ignore key releases and unsupported keys.
+; Translate PS/2 set-1 scan codes using a complete US keyboard map.
+; Shift and Caps Lock are tracked; unsupported/modifier keys produce no input.
 read_key:
 .wait:
-    ; Sleep until the keyboard IRQ places a scan code in the ring buffer.
-    ; STI's interrupt shadow makes the following HLT race-free.
     cli
     movzx eax, byte [keyboard_head]
     cmp al, [keyboard_tail]
@@ -653,121 +653,74 @@ read_key:
     inc byte [keyboard_tail]
     and byte [keyboard_tail], 31
     sti
+    cmp al, 0x2A
+    je .shift_down
+    cmp al, 0x36
+    je .shift_down
+    cmp al, 0xAA
+    je .shift_up
+    cmp al, 0xB6
+    je .shift_up
+    cmp al, 0x3A
+    je .caps_toggle
     test al, 0x80
     jnz .wait
     cmp al, 0x1C
     je .enter
     cmp al, 0x0E
-    je .bksp
-    cmp al, 0x21
-    je .f
-    cmp al, 0x23
-    je .h
-    cmp al, 0x12
-    je .e
-    cmp al, 0x26
-    je .l
-    cmp al, 0x19
-    je .p
-    cmp al, 0x1E
-    je .a
-    cmp al, 0x30
-    je .b
-    cmp al, 0x18
-    je .o
-    cmp al, 0x16
-    je .u
-    cmp al, 0x14
-    je .t
-    cmp al, 0x2F
-    je .v
-    cmp al, 0x13
-    je .r
-    cmp al, 0x1F
-    je .s
-    cmp al, 0x17
-    je .i
-    cmp al, 0x31
-    je .n
-    cmp al, 0x2E
-    je .c
-    cmp al, 0x32
-    je .m
-    cmp al, 0x22
-    je .g
-    cmp al, 0x2D
-    je .x
-    cmp al, 0x25
-    je .k
-    cmp al, 0x39
-    je .space
-    cmp al, 0x15
-    je .y
-    cmp al, 0x20
-    je .d
-    cmp al, 0x34
-    je .period
-    cmp al, 0x35
-    je .slash
-    xor al, al
+    je .backspace
+    movzx ebx, al
+    cmp byte [shift_state], 0
+    jne .shifted
+    mov al, [keymap_plain + ebx]
+    jmp .case_adjust
+.shifted:
+    mov al, [keymap_shifted + ebx]
+.case_adjust:
+    ; Caps Lock reverses Shift only for alphabetic characters.
+    cmp al, 'a'
+    jb .return_key
+    cmp al, 'z'
+    ja .return_key
+    cmp byte [caps_lock_state], 0
+    je .return_key
+    sub al, 32
+.return_key:
     ret
+.shift_down:
+    mov byte [shift_state], 1
+    jmp .wait
+.shift_up:
+    mov byte [shift_state], 0
+    jmp .wait
+.caps_toggle:
+    xor byte [caps_lock_state], 1
+    jmp .wait
 .enter:
     mov al, 13
     ret
-.bksp:
+.backspace:
     mov al, 8
     ret
-.f: mov al, 'f'
-    ret
-.h: mov al, 'h'
-    ret
-.e: mov al, 'e'
-    ret
-.l: mov al, 'l'
-    ret
-.p: mov al, 'p'
-    ret
-.a: mov al, 'a'
-    ret
-.b: mov al, 'b'
-    ret
-.o: mov al, 'o'
-    ret
-.u: mov al, 'u'
-    ret
-.t: mov al, 't'
-    ret
-.v: mov al, 'v'
-    ret
-.r: mov al, 'r'
-    ret
-.s: mov al, 's'
-    ret
-.i: mov al, 'i'
-    ret
-.n: mov al, 'n'
-    ret
-.c: mov al, 'c'
-    ret
-.m: mov al, 'm'
-    ret
-.g: mov al, 'g'
-    ret
-.x: mov al, 'x'
-    ret
-.k: mov al, 'k'
-    ret
-.y: mov al, 'y'
-    ret
-.d: mov al, 'd'
-    ret
-.period: mov al, '.'
-    ret
-.slash: mov al, '/'
-    ret
-.space:
-    mov al, ' '
-    ret
+
+keymap_plain:
+    db 0, 0, '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 0, 0
+    db 'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p', '[', ']', 0, 0, 'a', 's'
+    db 'd', 'f', 'g', 'h', 'j', 'k', 'l', ';', '\'', '`', 0, '\', 'z', 'x', 'c', 'v'
+    db 'b', 'n', 'm', ',', '.', '/', 0, 0, 0, ' ', 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+keymap_shifted:
+    db 0, 0, '!', '@', '#', '$', '%', '^', '&', '*', '(', ')', '_', '+', 0, 0
+    db 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '{', '}', 0, 0, 'A', 'S'
+    db 'D', 'F', 'G', 'H', 'J', 'K', 'L', ':', '"', '~', 0, '|', 'Z', 'X', 'C', 'V'
+    db 'B', 'N', 'M', '<', '>', '?', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    db 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
 banner db '  WebViewOS',10,0
 subtitle db '  A browser-first x86 operating system',10,0
@@ -1176,6 +1129,8 @@ timer_ticks dd 0
 keyboard_head db 0
 keyboard_tail db 0
 keyboard_buffer times 32 db 0
+shift_state db 0
+caps_lock_state db 0
 exception_text db '  FATAL: CPU exception; system halted.',10,0
 
 ; COM1 boot signal consumed by the host status UI.
