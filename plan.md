@@ -75,9 +75,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 
 - Added a polled NE2000 receive-ring reader. It checks CURR/BNRY, fetches the four-byte packet header with remote DMA, waits for RDC only after draining the programmed transfer, validates the receive status/next-page/length fields, and advances BNRY with ring wrap handling.
 - Corrected the remote-DMA start-address register order for packet-header reads: RSAR0 receives the low address byte (zero at a page boundary) and RSAR1 receives the ring page. This was cross-checked against the v86 NE2000 register implementation; the initial sequence had these two bytes reversed.
-- Added the `netstat` shell command to poll one queued receive header and report accepted and invalid packet-header counters. This is an initial receive-path diagnostic; payload copying, Ethernet protocol dispatch, and guest-side verification are still pending.
+- Added the `netstat` shell command to poll one queued receive header and report accepted and invalid packet-header counters. The first guest test returned zero received frames and zero invalid headers; this confirms no malformed packet was observed, but does not yet prove reception because the guest had not generated traffic.
+- Added bounded remote-DMA copying of complete Ethernet payloads from the receive ring into a 1,518-byte kernel buffer. The copy starts after the four-byte ring header, excludes the CRC from the copied payload, handles odd-length word-mode transfers, waits for RDC only after draining the data port, and leaves ring advancement to the caller.
+- Added initial Ethernet EtherType classification and `netstat` counters for ARP, IPv4, and other Ethernet frames. This is classification only; ARP/IPv4 protocol handling and transmit support are not implemented yet.
 - Polling is used before enabling the NIC's PCI IRQ line, keeping the first receive implementation independent of IRQ10/PIC cascade handling.
-- Next: safely copy complete Ethernet frames from the ring, inspect Ethernet headers, then implement ARP and IPv4. Keep DHCP, DNS, TCP, and HTTP as subsequent layers; do not report internet connectivity until end-to-end guest tests pass.
+- Next: verify frame copying with real guest traffic, implement Ethernet transmission and ARP request/reply handling, then IPv4. Keep DHCP, DNS, TCP, and HTTP as subsequent layers; do not report internet connectivity until end-to-end guest tests pass.
 
 ## Milestone 9 scope
 
