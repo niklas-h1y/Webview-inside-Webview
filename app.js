@@ -399,8 +399,13 @@
       progress("Download failed", message, 0);
       logDiagnostic("error", "network", message);
     });
-    emulator.add_listener("serial0-output", (output) => {
-      const text = String(output);
+    let serialOutputLine = "";
+    emulator.add_listener("serial0-output-byte", (output) => {
+      const character = String.fromCharCode(output);
+      serialOutputLine += character;
+      if (character !== "\n") return;
+      const text = serialOutputLine;
+      serialOutputLine = "";
       appendSerial(text);
       const stage = text.match(/WEBVIEW_(BOOT|WAIT_X|NETWORK|NETWORK_READY|NETWORK_ERROR|INSTALLING_BROWSER|STARTING_BROWSER):?([^\r\n]*)/);
       if (stage) {
