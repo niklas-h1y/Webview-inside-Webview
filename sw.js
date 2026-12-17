@@ -60,7 +60,10 @@ self.addEventListener("fetch", (event) => {
   const isGuestImage = url.pathname === ISO_PATH ||
     /\/iso\/linux-\d+-\d+\.iso$/.test(url.pathname);
   if (isGuestImage || request.headers.has("Range")) {
-    event.respondWith(fetch(request));
+    // Bypass both the service-worker CacheStorage and the browser HTTP cache.
+    // Reusing stable split-ISO URLs otherwise allows a previous kernel image
+    // to survive a Pages deployment even when the service worker is updated.
+    event.respondWith(fetch(new Request(request, { cache: "no-store" })));
     return;
   }
 
