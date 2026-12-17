@@ -1254,7 +1254,7 @@ pm_message db '  Protected Mode active (32-bit).',10,0
 shell_hint db '  Minimal shell ready. Type help.',10,10,0
 prompt db '  webviewos> ',0
 unknown db '  Unknown command. Type help.',10,0
-help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, gfx, ls, cat, net, ipconfig, netstat, arp, dhcp, webview, exit',10,0
+help_text db '  Commands: help, about, version, clear, mem, alloc, ticks, mouse, gfx, ls, cat, net, ipconfig, netstat, arp, dhcp, cweb, webview, exit',10,0
 fs_header db '  WebViewOS files:',10,0
 fs_readme_name db '    /README.TXT',10,0
 fs_info_name db '    /SYSTEM/INFO.TXT',10,0
