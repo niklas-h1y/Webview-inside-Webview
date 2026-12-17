@@ -1287,20 +1287,9 @@ ne2k_init:
     mov dx, [net_io_base]
     mov al, 0x0A
     out dx, al
-    ; Wait boundedly for remote-DMA completion (ISR.RDC).
-    mov ecx, 1000000
-.dma_wait:
-    mov dx, [net_io_base]
-    add dx, 0x07
-    in al, dx
-    test al, 0x40
-    jnz .dma_ready
-    loop .dma_wait
-    mov [net_dma_status], al
-    mov byte [net_init_error], 0x30
-    ret
-.dma_ready:
-    mov [net_dma_status], al
+    ; Consume the complete PROM transfer before polling RDC. In v86's
+    ; NE2000 model, the RDC bit is raised when the final data-port byte is
+    ; read; waiting for RDC before draining the FIFO deadlocks forever.
     ; The 16-bit PROM contains 16 words; low bytes 0..5 are the MAC.
     mov dx, [net_io_base]
     add dx, 0x10
@@ -1314,6 +1303,20 @@ ne2k_init:
     inc bl
     cmp bl, 16
     jb .read_prom
+    ; The final word should have exhausted RBCR and asserted ISR.RDC.
+    mov ecx, 1000000
+.dma_wait:
+    mov dx, [net_io_base]
+    add dx, 0x07
+    in al, dx
+    test al, 0x40
+    jnz .dma_ready
+    loop .dma_wait
+    mov [net_dma_status], al
+    mov byte [net_init_error], 0x30
+    ret
+.dma_ready:
+    mov [net_dma_status], al
     ; Configure receive ring pages 0x46..0x7F and transmit page 0x40.
     mov dx, [net_io_base]
     mov al, 0x21
