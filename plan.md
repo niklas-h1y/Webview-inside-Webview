@@ -110,3 +110,11 @@ The first visible browser milestone is a small HTML page rendered by an integrat
 - First live DHCP attempt booted the guest but timed out without acquiring a lease. Added an automatic failure summary to the `dhcp` command (RX frames/drops, IPv4 frames/errors, matching DHCP replies/OFFERs/invalid replies, and TX frames/errors) so the next run identifies which layer is failing. DHCP remains unverified; do not proceed to DNS/TCP/HTTP until the guest receives a lease.
 
 - DHCP test on the WebSocket relay path: guest TX counter increased but RX frames remained zero, so no replies reached the NIC (not a DHCP parser rejection). Switched v86 to its built-in `fetch` backend with explicit virtual router/guest addressing; this backend synthesizes DHCP/ARP/DNS and translates guest HTTP traffic through browser Fetch. External HTTP access remains subject to browser CORS unless a CORS proxy is configured. Awaiting live guest verification of the new backend.
+
+
+## WebView browser test mode
+- Added a `webview` shell command that switches the guest console into a persistent browser-test mode, clears the guest framebuffer, and reports the active framebuffer width and height.
+- Added `webview>` prompt while in test mode; `exit` returns to the normal `webviewos>` shell.
+- VBE mode selection now requires at least 800x600 and retains the existing 4 MiB framebuffer safety limit, giving a native guest viewport comfortably above the 500x500 minimum target.
+- This is a guest display/viewport scaffold only. A real HTML/browser engine is still not integrated, so it does not claim to render websites yet.
+- Build and runtime verification pending.
