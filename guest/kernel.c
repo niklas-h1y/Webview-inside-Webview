@@ -143,12 +143,18 @@ static void parse_demo_html(const char *html, emit_fn out)
 u32 c_kernel_entry(u32 operation, emit_fn out)
 {
     static const char demo[] =
-        "<h1>C-powered HTML rendering</h1>"
-        "<p>This content is parsed inside the guest OS by compiled C code.</p>"
-        "<h2>HTML elements</h2>"
-        "<ul><li>Heading elements</li><li>Paragraph elements</li>"
-        "<li>List items</li></ul>"
-        "<p>Next: integrate a standards-based HTML and CSS engine.</p>";
+        "<h1>HTML Test: H1</h1>"
+        "<h2>H2 heading</h2>"
+        "<p>Paragraph test: normal text in a paragraph.</p>"
+        "<div>DIV test: a block container.</div>"
+        "<section>SECTION test: another block container.</section>"
+        "<h2>List items</h2>"
+        "<ul><li>First list item</li><li>Second list item</li></ul>"
+        "<p>Line break test: first line<br>second line after BR.</p>"
+        "<p>Horizontal rule test follows:</p><hr>"
+        "<p>Emphasis test: <strong>STRONG text</strong> and "
+        "<b>BOLD text</b>.</p>"
+        "<p>Entity test: &amp; &lt; &gt;</p>";
 
     if (operation == 0) {
         c_heap_reset();
