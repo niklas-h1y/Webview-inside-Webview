@@ -213,8 +213,16 @@ protected_entry:
     mov fs, ax
     mov gs, ax
     mov ss, ax
-    mov esp, 0x90000
+    mov esp, 0x9F000
     cld
+
+    ; Relocate the 512 KiB NetSurf C module from the BIOS-loaded staging
+    ; area at 0x16000 to its linked address at 1 MiB. This keeps the large
+    ; parser/DOM image clear of the real-mode stack and page-table workspace.
+    mov esi, 0x00016000
+    mov edi, 0x00100000
+    mov ecx, 0x00080000 / 4
+    rep movsd
 
     ; Build a small physical-frame allocator from the BIOS E820 map, then
     ; identity-map the first 4 MiB so kernel data, VGA, and page tables remain
@@ -242,7 +250,7 @@ protected_entry:
     ; First mixed-language ABI check: call freestanding i386 C at 0x16000.
     push dword 0              ; emit callback (unused by operation 0)
     push dword 0              ; C entry operation: ABI probe
-    mov eax, 0x00016000
+    mov eax, 0x00100000
     call eax
     add esp, 8
     cmp eax, 0x43505242
