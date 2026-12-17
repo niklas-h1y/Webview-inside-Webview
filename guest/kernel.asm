@@ -813,8 +813,14 @@ protected_entry:
     mov eax, 0x00100000
     call eax
     add esp, 8
+    cmp eax, 0x48544D4C
+    jne .cweb_error
     call newline
     mov esi, c_html_demo_done
+    call puts
+    jmp .next
+.cweb_error:
+    mov esi, c_html_demo_error
     call puts
     jmp .next
 
@@ -3285,29 +3291,9 @@ browser_render_byte:
     je .done
     cmp al, 9
     je .tab
-    cmp al, '<'
-    jne .not_tag_start
-    mov byte [browser_tag_state], 1
-    mov byte [browser_tag_closing], 0
-    ret
-.not_tag_start:
-    cmp byte [browser_tag_state], 0
-    je .visible_text
-    cmp byte [browser_tag_state], 1
-    jne .tag_body
-    cmp al, '/'
-    jne .tag_body
-    mov byte [browser_tag_closing], 1
-.tag_body:
-    cmp al, '>'
-    jne .tag_continue
-    mov byte [browser_tag_state], 0
-    cmp byte [browser_tag_closing], 0
-    je .done
-    call newline
-    ret
-.tag_continue:
-    mov byte [browser_tag_state], 2
+    ; The C HTML5 engine and host DOM formatter already remove markup.
+    ; Keep literal angle brackets visible for decoded text such as &lt;tag&gt;.
+    jmp .visible_text
 .done:
     ret
 .line_break:
@@ -3369,6 +3355,7 @@ serial_print:
     ret
 
 c_runtime_ready_text db '  C runtime: freestanding i386 module online.',10,0
-c_html_demo_done db '  C HTML tokenizer/layout smoke test complete.',10,0
+c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
+c_html_demo_error db '  HTML5 DOM renderer failed.',10,0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
