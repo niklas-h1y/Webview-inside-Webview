@@ -74,7 +74,7 @@ u32 c_kernel_entry(u32 operation, emit_fn out)
         c_heap_reset();
         result = netsurf_render_html(demo, sizeof(demo) - 1u, out);
         c_heap_reset();
-        if (result != 0) return 0x45525200u | (u32)result;
+        if (result != 0) return 0x45520000u | ((u32)result & 0x000fffffu);
         return 0x48544d4cu;
     }
     return 0;
