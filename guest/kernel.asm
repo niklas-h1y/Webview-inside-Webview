@@ -3395,11 +3395,13 @@ serial_print_hex32:
     shr eax, 28
     and eax, 0x0F
     mov al, [hex_digits + eax]
+    push eax
 .wait:
     mov dx, 0x3FD
-    in ah, dx
-    test ah, 0x20
+    in al, dx
+    test al, 0x20
     jz .wait
+    pop eax
     mov dx, 0x3F8
     out dx, al
     shl ebx, 4
