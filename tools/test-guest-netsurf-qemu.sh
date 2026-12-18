@@ -3,7 +3,7 @@
 # then inject the same length-prefixed COM1 frame used by the browser UI.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 command -v qemu-system-i386 >/dev/null
