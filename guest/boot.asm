@@ -10,6 +10,8 @@ start:
     mov sp, 0x7C00
     sti
     mov [boot_drive], dl
+    mov al, 'B'
+    out 0xE9, al
 
     ; Load 1,072 sectors (536 KiB) for the kernel and HTML5 engine.
     ; Requests are split at floppy-track and 64 KiB DMA boundaries.
@@ -32,6 +34,8 @@ start:
     pop bx
     pop es
     jc disk_error
+    mov al, '1'
+    out 0xE9, al
 
     mov bx, 17*512
     mov si, 58
@@ -79,6 +83,8 @@ start:
 .track_advanced:
     dec si
     jnz .read_full_track
+    mov al, '2'
+    out 0xE9, al
 
     push es
     push bx
@@ -94,6 +100,8 @@ start:
     pop bx
     pop es
     jc disk_error
+    mov al, '3'
+    out 0xE9, al
 
     jmp 0x1000:0x0000
 

@@ -208,6 +208,8 @@ gdt_descriptor:
 
 [BITS 32]
 protected_entry:
+    mov al, 'P'
+    out 0xE9, al
     mov ax, 0x10
     mov ds, ax
     mov es, ax
@@ -224,12 +226,18 @@ protected_entry:
     mov edi, 0x00100000
     mov ecx, 0x00080000 / 4
     rep movsd
+    mov al, 'R'
+    out 0xE9, al
 
     ; Build a small physical-frame allocator from the BIOS E820 map, then
     ; identity-map the first 4 MiB so kernel data, VGA, and page tables remain
     ; accessible after paging is enabled.
     call memory_init
+    mov al, 'M'
+    out 0xE9, al
     call paging_init
+    mov al, 'G'
+    out 0xE9, al
     ; The VBE mode switch does not guarantee cleared video memory. Clear the
     ; entire validated framebuffer before the first graphics-console output.
     cmp byte [vbe_mode_active], 0
@@ -237,7 +245,11 @@ protected_entry:
     call gfx_clear
 .text_display_ready:
     call interrupts_init
+    mov al, 'I'
+    out 0xE9, al
     call ps2_mouse_init
+    mov al, 'S'
+    out 0xE9, al
 
     ; Clear the complete 80x25 VGA text buffer before drawing the kernel
     ; banner, so no SeaBIOS or bootloader characters remain visible.
@@ -247,6 +259,8 @@ protected_entry:
     rep stosd
     mov edi, 0xB8000
 
+    mov al, 'C'
+    out 0xE9, al
     call serial_init
 %ifdef NETSURF_BOOT_TEST
     mov esi, netsurf_test_before_c

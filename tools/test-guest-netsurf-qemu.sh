@@ -28,12 +28,14 @@ timeout 15s qemu-system-i386 \
   -machine pc -m 16M \
   -drive file=build/webviewos-netsurf-test.img,format=raw,if=floppy \
   -boot a -display none -serial stdio -monitor none \
+  -debugcon file:build/netsurf-debug.log -global isa-debugcon.iobase=0xE9 \
   -no-reboot -no-shutdown \
   >build/netsurf-qemu.log 2>&1
 qemu_status=$?
 set -e
 
 cat build/netsurf-qemu.log
+cat build/netsurf-debug.log 2>/dev/null || true
 if grep -q 'NETSURF_BOOT_TEST_PASS' build/netsurf-qemu.log; then
   echo "PASS: the relocated WebViewOS guest parsed and rendered HTML under QEMU."
   exit 0
