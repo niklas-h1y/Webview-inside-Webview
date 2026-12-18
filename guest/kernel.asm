@@ -285,10 +285,14 @@ protected_entry:
     call serial_print
 
 %ifdef NETSURF_BOOT_TEST
-    ; CI-only end-to-end test: run the real relocated guest renderer before
-    ; entering the interactive shell, then report the result over COM1.
+    ; CI-only end-to-end test: copy the exact browser demo into the same
+    ; 3 MiB receive buffer used by COM1, then render from that guest address.
+    mov esi, netsurf_test_html
+    mov edi, 0x00300000
+    mov ecx, netsurf_test_html_end - netsurf_test_html
+    rep movsb
     push dword netsurf_test_html_end - netsurf_test_html
-    push dword netsurf_test_html
+    push dword 0x00300000
     push dword c_browser_emit
     push dword 2
     mov eax, 0x00100000
