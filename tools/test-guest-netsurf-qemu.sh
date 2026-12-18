@@ -83,10 +83,6 @@ try:
 
     marker = receive_until([b"WEBVIEW_PAGE_RENDERED", b"WEBVIEW_RENDER_ERROR"], 20)
     print(captured.decode("ascii", errors="replace"))
-    pathlib.Path("build/netsurf-debug.log").write_text(
-        pathlib.Path("build/netsurf-debug.log").read_text(errors="replace")
-        if pathlib.Path("build/netsurf-debug.log").exists() else "",
-        errors="replace")
     if marker == b"WEBVIEW_PAGE_RENDERED":
         print("PASS: QEMU received and rendered browser-demo.html over COM1.")
     elif marker == b"WEBVIEW_RENDER_ERROR":
