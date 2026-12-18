@@ -287,11 +287,13 @@ protected_entry:
 %ifdef NETSURF_BOOT_TEST
     ; CI-only end-to-end test: run the real relocated guest renderer before
     ; entering the interactive shell, then report the result over COM1.
+    push dword netsurf_test_html_end - netsurf_test_html
+    push dword netsurf_test_html
     push dword c_browser_emit
-    push dword 1
+    push dword 2
     mov eax, 0x00100000
     call eax
-    add esp, 8
+    add esp, 16
     cmp eax, 0x48544D4C
     jne .netsurf_test_failed
     mov esi, netsurf_test_pass
@@ -1375,6 +1377,8 @@ webview_prompt db '  webview> ',0
 webview_mode db 0
 webview_mode_ready db 'WEBVIEW_MODE_READY',13,10,0
 webview_page_rendered db 'WEBVIEW_PAGE_RENDERED',13,10,0
+browser_render_error db '  Native HTML renderer failed: 0x',0
+browser_render_error_serial db 'WEBVIEW_RENDER_ERROR',13,10,0
 webview_page_header db '  WEBVIEWOS HTML VIEW',10,'  -------------------',10,0
 browser_rx_mode db 0
 browser_rx_state db 0
@@ -3226,15 +3230,37 @@ browser_serial_poll:
     jne .poll
     jmp .complete
 .payload:
-    call browser_render_byte
+    ; Preserve original HTML bytes for the guest-side parser and DOM engine.
+    movzx ebx, word [browser_rx_received]
+    mov [0x00300000 + ebx], al
     inc word [browser_rx_received]
     mov ax, [browser_rx_received]
     cmp ax, [browser_rx_expected]
     jb .poll
 .complete:
     mov byte [browser_rx_state], 0
+    ; c_kernel_entry(2, c_browser_emit, 0x00300000, received_length)
+    push dword [browser_rx_expected]
+    push dword 0x00300000
+    push dword c_browser_emit
+    push dword 2
+    mov eax, 0x00100000
+    call eax
+    add esp, 16
+    cmp eax, 0x48544D4C
+    jne .render_failed
     call newline
     mov esi, webview_page_rendered
+    call serial_print
+    jmp .poll
+.render_failed:
+    push eax
+    mov esi, browser_render_error
+    call puts
+    pop eax
+    call print_hex32
+    call newline
+    mov esi, browser_render_error_serial
     call serial_print
     jmp .poll
 .reset:
@@ -3441,3 +3467,5 @@ netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
 netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
 netsurf_test_newline db 13,10,0
+netsurf_test_html db '<!doctype html><html><body><h1>QEMU raw HTML test</h1><p>Guest parser receives original source.</p></body></html>'
+netsurf_test_html_end:

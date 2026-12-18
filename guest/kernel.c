@@ -40,7 +40,7 @@ void *c_malloc(u32 size)
     return malloc(size);
 }
 
-u32 c_kernel_entry(u32 operation, emit_fn out)
+u32 c_kernel_entry(u32 operation, emit_fn out, const char *html, u32 length)
 {
     static const char demo[] =
         "<!doctype html><html><head><title>Hidden page title</title>"
@@ -69,10 +69,13 @@ u32 c_kernel_entry(u32 operation, emit_fn out)
         c_heap_reset();
         return 0x43505242u;
     }
-    if (operation == 1) {
+    if (operation == 1 || operation == 2) {
         int result;
+        const char *source = operation == 1 ? demo : html;
+        u32 source_length = operation == 1 ? (u32)(sizeof(demo) - 1u) : length;
+        if (source == (const char *)0 || source_length == 0) return 0x45520001u;
         c_heap_reset();
-        result = netsurf_render_html(demo, sizeof(demo) - 1u, out);
+        result = netsurf_render_html(source, source_length, out);
         c_heap_reset();
         if (result != 0) return 0x45520000u | ((u32)result & 0x000fffffu);
         return 0x48544d4cu;

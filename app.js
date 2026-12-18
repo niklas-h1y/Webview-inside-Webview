@@ -444,10 +444,10 @@
     return { text, links };
   }
 
-  async function sendGuestPage(documentText, sequence) {
-    const ascii = documentText.replace(/[^\x00-\x7F]/g, "?");
-    const bytes = new TextEncoder().encode(ascii);
-    if (bytes.length > 65535) throw new Error("Page is too large for the current guest renderer limit.");
+  async function sendGuestPage(htmlSource, sequence) {
+    // Transfer original UTF-8 HTML; Hubbub and LibDOM parse it inside the guest.
+    const bytes = new TextEncoder().encode(htmlSource);
+    if (bytes.length > 65535) throw new Error("HTML document exceeds the current 65,535-byte guest transfer limit.");
     const header = "\x02" + bytes.length.toString(16).toUpperCase().padStart(4, "0") + "\n";
     emulator.serial0_send(header);
     for (let offset = 0; offset < bytes.length; offset += 8) {
@@ -625,11 +625,12 @@
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
     activePageLinks = document.links;
-    activePageText = document.text;
+    activePageText = "";
     pageLineOffset = 0;
     renderPageLinks();
-    await renderGuestPageWindow(sequence);
-    appendSerial("[WebViewOS] " + transport + " transferred " + new TextEncoder().encode(document.text).length + " formatted text bytes and indexed " + activePageLinks.length + " links.\n");
+    await sendGuestPage(source, sequence);
+    if (sequence === pageLoadSequence) setStatus("Page rendered by native guest HTML engine", "ready");
+    appendSerial("[WebViewOS] " + transport + " sent " + new TextEncoder().encode(source).length + " original HTML bytes to the native guest renderer and indexed " + activePageLinks.length + " links.\n");
   }
 
   function navigate(url, addHistory = true) {
