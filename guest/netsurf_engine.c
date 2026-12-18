@@ -188,7 +188,7 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
 
     error = dom_hubbub_parser_create(&params, &parser, &document);
     if (error != DOM_HUBBUB_OK || parser == NULL || document == NULL)
-        return 1;
+        return 0x10000 | ((unsigned int)error & 0xffffu);
 
     error = dom_hubbub_parser_parse_chunk(parser,
             (const uint8_t *)html, length);
@@ -197,20 +197,20 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
     dom_hubbub_parser_destroy(parser);
     if (error != DOM_HUBBUB_OK) {
         dom_node_unref(document);
-        return 2;
+        return 0x20000 | ((unsigned int)error & 0xffffu);
     }
 
     dom_error = dom_document_get_document_element(document, &root);
     if (dom_error != DOM_NO_ERR || root == NULL) {
         dom_node_unref(document);
-        return 3;
+        return 0x30000 | ((unsigned int)dom_error & 0xffffu);
     }
 
     dom_error = libdom_treewalk(DOM_WALK_ENABLE_ALL, render_dom_node,
                                 root, &state);
     dom_node_unref(root);
     dom_node_unref(document);
-    if (dom_error != DOM_NO_ERR) return 4;
+    if (dom_error != DOM_NO_ERR) return 0x40000 | ((unsigned int)dom_error & 0xffffu);
     line_break(&state);
     return 0;
 }
