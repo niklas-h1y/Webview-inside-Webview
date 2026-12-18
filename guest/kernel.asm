@@ -248,12 +248,20 @@ protected_entry:
     mov edi, 0xB8000
 
     call serial_init
-    ; First mixed-language ABI check: call freestanding i386 C at 0x16000.
+%ifdef NETSURF_BOOT_TEST
+    mov esi, netsurf_test_before_c
+    call serial_print
+%endif
+    ; First mixed-language ABI check: call the linked C entry at 0x00100000.
     push dword 0              ; emit callback (unused by operation 0)
     push dword 0              ; C entry operation: ABI probe
     mov eax, 0x00100000
     call eax
     add esp, 8
+%ifdef NETSURF_BOOT_TEST
+    mov esi, netsurf_test_after_c
+    call serial_print
+%endif
     cmp eax, 0x43505242
     jne .c_runtime_unavailable
     mov esi, c_runtime_ready_text
@@ -3414,6 +3422,8 @@ c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
 c_html_demo_error db '  HTML5 DOM renderer failed (stage/error): ',0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
+netsurf_test_before_c db 'NETSURF_BEFORE_C',13,10,0
+netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
 netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
 netsurf_test_newline db 13,10,0
