@@ -1639,7 +1639,6 @@ print_hex32:
     mov ebx, eax
     mov ecx, 8
 .digit:
-    rol ebx, 4
     mov eax, ebx
     shr eax, 28
     and eax, 0x0F
@@ -1653,6 +1652,7 @@ print_hex32:
 .graphics_digit:
     call gfx_put_char
 .digit_done:
+    shl ebx, 4
     loop .digit
     popad
     ret
