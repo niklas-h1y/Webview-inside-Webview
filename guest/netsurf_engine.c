@@ -194,14 +194,17 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
             (const uint8_t *)html, length);
     if (error == DOM_HUBBUB_OK)
         error = dom_hubbub_parser_completed(parser);
-    dom_hubbub_parser_destroy(parser);
     if (error != DOM_HUBBUB_OK) {
+        dom_hubbub_parser_destroy(parser);
         dom_node_unref(document);
         return 0x20000 | ((unsigned int)error & 0xffffu);
     }
 
+    /* Keep the parser alive while using its document. Some parser builds
+     * retain document-owned state until parser destruction. */
     dom_error = dom_document_get_document_element(document, &root);
     if (dom_error != DOM_NO_ERR || root == NULL) {
+        dom_hubbub_parser_destroy(parser);
         dom_node_unref(document);
         return 0x30000 | ((unsigned int)dom_error & 0xffffu);
     }
@@ -209,6 +212,7 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
     dom_error = libdom_treewalk(DOM_WALK_ENABLE_ALL, render_dom_node,
                                 root, &state);
     dom_node_unref(root);
+    dom_hubbub_parser_destroy(parser);
     dom_node_unref(document);
     if (dom_error != DOM_NO_ERR) return 0x40000 | ((unsigned int)dom_error & 0xffffu);
     line_break(&state);
