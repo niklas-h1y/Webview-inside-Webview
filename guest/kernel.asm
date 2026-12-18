@@ -294,7 +294,7 @@ protected_entry:
 .netsurf_uart_loop:
     call browser_serial_poll
     jmp .netsurf_uart_loop
-
+%endif
 
     mov edi, 0xB8000
     mov esi, banner
