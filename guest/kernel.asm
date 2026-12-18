@@ -3467,6 +3467,5 @@ netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
 netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
 netsurf_test_newline db 13,10,0
-netsurf_test_html:
-    incbin "browser-demo.html"
+netsurf_test_html db '<!doctype html><html><body><h1>QEMU raw HTML test</h1><p>Guest parser receives original source.</p></body></html>'
 netsurf_test_html_end:
