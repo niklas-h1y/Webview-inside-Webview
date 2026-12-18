@@ -24,7 +24,7 @@ jobs:
       - name: Install WebViewOS build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y nasm xorriso gcc binutils gcc-multilib libc6-dev-i386 git pkg-config python3 perl gperf xsltproc
+          sudo apt-get install -y nasm xorriso gcc binutils gcc-multilib libc6-dev-i386 git pkg-config python3 perl gperf xsltproc qemu-system-x86
 
       - name: Build the NetSurf HTML5 engine and link the guest module
         shell: bash
@@ -60,6 +60,7 @@ jobs:
             -b boot/webviewos.img -c boot/boot.cat \
             -o iso/linux.iso build/cdroot
           test -s iso/linux.iso
+          bash tools/test-guest-netsurf-qemu.sh
 
           # v86's static image loader uses fixed-size parts on GitHub Pages.
           python3 - <<'PY'
