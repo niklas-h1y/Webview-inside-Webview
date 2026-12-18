@@ -15,6 +15,7 @@ start:
 
     ; Load 1,072 sectors (536 KiB) for the kernel and HTML5 engine.
     ; Requests are split at floppy-track and 64 KiB DMA boundaries.
+    ; QEMU debug-port markers trace each BIOS transfer during CI.
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
