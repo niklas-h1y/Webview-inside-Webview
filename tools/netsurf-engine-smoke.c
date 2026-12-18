@@ -4,6 +4,9 @@
 
 int netsurf_render_html(const char *html, unsigned int length, emit_fn out);
 
+static unsigned char test_heap[1024 * 1024] __attribute__((aligned(8)));
+extern void wos_heap_init(void *start, unsigned int length);
+
 static char rendered[4096];
 static unsigned int rendered_length;
 
@@ -24,7 +27,12 @@ int main(void)
         "<p>Text &lt;tag&gt;</p><ul><li>one</li><li>two</li></ul>"
         "<br><hr><strong>bold</strong><a href='/x'>link</a>"
         "<img src='logo.png' alt='logo'></body></html>";
-    int result = netsurf_render_html(html, sizeof(html) - 1, collect_byte);
+    int result;
+
+    /* Exercise NetSurf with the exact allocator/string/search runtime used
+     * by the freestanding guest, rather than the host libc. */
+    wos_heap_init(test_heap, sizeof(test_heap));
+    result = netsurf_render_html(html, sizeof(html) - 1, collect_byte);
 
     if (result != 0) {
         fprintf(stderr, "netsurf_render_html failed: %d\n", result);
