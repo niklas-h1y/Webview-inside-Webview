@@ -285,14 +285,10 @@ protected_entry:
     call serial_print
 
 %ifdef NETSURF_BOOT_TEST
-    ; CI-only end-to-end test: copy the exact browser demo into the same
-    ; 3 MiB receive buffer used by COM1, then render from that guest address.
-    mov esi, netsurf_test_html
-    mov edi, 0x00300000
-    mov ecx, netsurf_test_html_end - netsurf_test_html
-    rep movsb
+    ; CI-only end-to-end test: run the real relocated guest renderer before
+    ; entering the interactive shell, then report the result over COM1.
     push dword netsurf_test_html_end - netsurf_test_html
-    push dword 0x00300000
+    push dword netsurf_test_html
     push dword c_browser_emit
     push dword 2
     mov eax, 0x00100000
@@ -302,15 +298,7 @@ protected_entry:
     jne .netsurf_test_failed
     mov esi, netsurf_test_pass
     call serial_print
-    ; Keep QEMU in the same COM1 receive loop used by browser mode. CI
-    ; injects the real browser-demo.html frame over a virtual serial socket.
-    mov byte [browser_rx_mode], 1
-    mov byte [webview_mode], 1
-    mov esi, netsurf_uart_ready
-    call serial_print
-.netsurf_uart_loop:
-    call browser_serial_poll
-    jmp .netsurf_uart_loop
+    jmp .netsurf_test_halt
 .netsurf_test_failed:
     push eax
     mov esi, netsurf_test_fail
@@ -3477,7 +3465,6 @@ boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
 netsurf_test_before_c db 'NETSURF_BEFORE_C',13,10,0
 netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
-netsurf_uart_ready db 'NETSURF_UART_READY',13,10,0
 netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
 netsurf_test_newline db 13,10,0
 netsurf_test_html:
