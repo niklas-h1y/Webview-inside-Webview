@@ -629,7 +629,7 @@
     pageLineOffset = 0;
     renderPageLinks();
     await sendGuestPage(source, sequence);
-    if (sequence === pageLoadSequence) setStatus("Page rendered by native guest HTML engine", "ready");
+    if (sequence === pageLoadSequence) setStatus("HTML sent to guest; waiting for render confirmation", "loading");
     appendSerial("[WebViewOS] " + transport + " sent " + new TextEncoder().encode(source).length + " original HTML bytes to the native guest renderer and indexed " + activePageLinks.length + " links.\n");
   }
 
@@ -773,9 +773,13 @@
         progress("Guest browser failed to start", reason, 0);
       }
       if (text.includes("WEBVIEW_MODE_READY")) guestBrowserMode = true;
+      if (text.includes("WEBVIEW_RENDER_ERROR")) {
+        setStatus("Guest HTML rendering failed", "error");
+        logDiagnostic("error", "guest", "The guest received the HTML but its native renderer returned an error.");
+      }
       if (text.includes("WEBVIEW_PAGE_RENDERED")) {
-        setStatus("Page rendered in WebViewOS", "ready");
-        logDiagnostic("info", "guest", "The guest HTML text renderer completed the page transfer and display pass.");
+        setStatus("Guest renderer completed", "ready");
+        logDiagnostic("info", "guest", "The guest confirmed that its HTML renderer completed the page pass.");
       }
       if (text.includes("WEBVIEW_OS_BOOTED")) {
         osBooted = true;
