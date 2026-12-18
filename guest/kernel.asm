@@ -285,33 +285,16 @@ protected_entry:
     call serial_print
 
 %ifdef NETSURF_BOOT_TEST
-    ; CI-only end-to-end test: run the real relocated guest renderer before
-    ; entering the interactive shell, then report the result over COM1.
-    push dword netsurf_test_html_end - netsurf_test_html
-    push dword netsurf_test_html
-    push dword c_browser_emit
-    push dword 2
-    mov eax, 0x00100000
-    call eax
-    add esp, 16
-    cmp eax, 0x48544D4C
-    jne .netsurf_test_failed
-    mov esi, netsurf_test_pass
+    ; CI injects browser-demo.html through the exact COM1 receiver used by
+    ; the browser UI, exercising the real serial-to-guest-renderer path.
+    mov byte [browser_rx_mode], 1
+    mov byte [webview_mode], 1
+    mov esi, netsurf_uart_ready
     call serial_print
-    jmp .netsurf_test_halt
-.netsurf_test_failed:
-    push eax
-    mov esi, netsurf_test_fail
-    call serial_print
-    pop eax
-    call serial_print_hex32
-    mov esi, netsurf_test_newline
-    call serial_print
-.netsurf_test_halt:
-    cli
-    hlt
-    jmp .netsurf_test_halt
-%endif
+.netsurf_uart_loop:
+    call browser_serial_poll
+    jmp .netsurf_uart_loop
+
 
     mov edi, 0xB8000
     mov esi, banner
@@ -3462,11 +3445,4 @@ c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
 c_html_demo_error db '  HTML5 DOM renderer failed (stage/error): ',0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
-netsurf_test_before_c db 'NETSURF_BEFORE_C',13,10,0
-netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
-netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
-netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
-netsurf_test_newline db 13,10,0
-netsurf_test_html:
-    incbin "browser-demo.html"
-netsurf_test_html_end:
+netsurf_uart_ready db 'NETSURF_UART_READY',13,10,0
