@@ -302,7 +302,15 @@ protected_entry:
     jne .netsurf_test_failed
     mov esi, netsurf_test_pass
     call serial_print
-    jmp .netsurf_test_halt
+    ; Keep QEMU in the same COM1 receive loop used by browser mode. CI
+    ; injects the real browser-demo.html frame over a virtual serial socket.
+    mov byte [browser_rx_mode], 1
+    mov byte [webview_mode], 1
+    mov esi, netsurf_uart_ready
+    call serial_print
+.netsurf_uart_loop:
+    call browser_serial_poll
+    jmp .netsurf_uart_loop
 .netsurf_test_failed:
     push eax
     mov esi, netsurf_test_fail
@@ -3469,6 +3477,7 @@ boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
 netsurf_test_before_c db 'NETSURF_BEFORE_C',13,10,0
 netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
+netsurf_uart_ready db 'NETSURF_UART_READY',13,10,0
 netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
 netsurf_test_newline db 13,10,0
 netsurf_test_html:
