@@ -55,6 +55,8 @@ start:
     push cx
     push dx
     push si
+    mov al, 'a'
+    out 0xE9, al
     mov ah, 0x02
     mov al, 18
     mov cl, 1
@@ -66,6 +68,8 @@ start:
     pop bx
     pop es
     jc disk_error
+    mov al, 'b'
+    out 0xE9, al
 
     add bx, 18*512
     jnc .buffer_advanced
@@ -106,6 +110,8 @@ start:
     jmp 0x1000:0x0000
 
 disk_error:
+    mov al, 'E'
+    out 0xE9, al
     mov si, error_text
 .print:
     lodsb
