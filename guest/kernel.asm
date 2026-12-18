@@ -3445,4 +3445,6 @@ c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
 c_html_demo_error db '  HTML5 DOM renderer failed (stage/error): ',0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
+netsurf_test_before_c db 'NETSURF_BEFORE_C',13,10,0
+netsurf_test_after_c db 'NETSURF_AFTER_C',13,10,0
 netsurf_uart_ready db 'NETSURF_UART_READY',13,10,0
