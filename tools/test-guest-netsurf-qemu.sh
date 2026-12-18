@@ -33,7 +33,7 @@ qemu = subprocess.Popen([
     "qemu-system-i386", "-machine", "pc", "-m", "16M",
     "-drive", "file=build/webviewos-netsurf-test.img,format=raw,if=floppy",
     "-boot", "a", "-display", "none", "-serial",
-    f"tcp:127.0.0.1:{port},server,nowait", "-monitor", "none",
+    f"tcp:127.0.0.1:{port},server", "-monitor", "none",
     "-debugcon", "file:build/netsurf-debug.log",
     "-global", "isa-debugcon.iobase=0xE9", "-no-reboot", "-no-shutdown",
 ], stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
