@@ -13,54 +13,24 @@ start:
     mov al, 'B'
     out 0xE9, al
 
-    ; Load 1,072 sectors (536 KiB) for the kernel and HTML5 engine.
-    ; Requests are split at floppy-track and 64 KiB DMA boundaries.
-    ; QEMU debug-port markers trace each BIOS transfer during CI.
+    ; Load 1,072 sectors using single-sector BIOS reads. This avoids
+    ; BIOS floppy-DMA boundary quirks seen with multi-track transfers.
     mov ax, 0x1000
     mov es, ax
     xor bx, bx
-    push es
-    push bx
-    push cx
-    push dx
-    mov ah, 0x02
-    mov al, 17
+    mov si, 1072
     mov ch, 0
     mov cl, 2
     mov dh, 0
-    mov dl, [boot_drive]
-    int 0x13
-    pop dx
-    pop cx
-    pop bx
-    pop es
-    jc disk_error
-    mov al, '1'
-    out 0xE9, al
 
-    mov bx, 17*512
-    mov si, 58
-    mov ch, 0
-    mov dh, 1
-.read_full_track:
-    ; Keep each BIOS transfer inside a 64 KiB ES:BX window.
-    cmp bx, 0xDC00
-    jbe .buffer_ready
-    mov ax, es
-    add ax, 0x0E00
-    mov es, ax
-    sub bx, 0xE000
-.buffer_ready:
+.read_sector:
     push es
     push bx
     push cx
     push dx
     push si
-    mov al, 'a'
-    out 0xE9, al
     mov ah, 0x02
-    mov al, 18
-    mov cl, 1
+    mov al, 1
     mov dl, [boot_drive]
     int 0x13
     pop si
@@ -69,45 +39,31 @@ start:
     pop bx
     pop es
     jc disk_error
-    mov al, 'b'
-    out 0xE9, al
 
-    add bx, 18*512
+    ; Advance the destination, keeping every BIOS buffer below 64 KiB.
+    add bx, 512
     jnc .buffer_advanced
     mov ax, es
     add ax, 0x1000
     mov es, ax
 .buffer_advanced:
+    ; Advance CHS: sector 1..18, head 0..1, then cylinder.
+    inc cl
+    cmp cl, 19
+    jb .chs_advanced
+    mov cl, 1
     cmp dh, 0
     jne .next_cylinder
     mov dh, 1
-    jmp .track_advanced
+    jmp .chs_advanced
 .next_cylinder:
     mov dh, 0
     inc ch
-.track_advanced:
+.chs_advanced:
     dec si
-    jnz .read_full_track
-    mov al, '2'
-    out 0xE9, al
-
-    push es
-    push bx
-    push cx
-    push dx
-    mov ah, 0x02
-    mov al, 11
-    mov cl, 1
-    mov dl, [boot_drive]
-    int 0x13
-    pop dx
-    pop cx
-    pop bx
-    pop es
-    jc disk_error
+    jnz .read_sector
     mov al, '3'
     out 0xE9, al
-
     jmp 0x1000:0x0000
 
 disk_error:
