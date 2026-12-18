@@ -820,8 +820,12 @@ protected_entry:
     call puts
     jmp .next
 .cweb_error:
+    push eax
     mov esi, c_html_demo_error
     call puts
+    pop eax
+    call print_hex32
+    call newline
     jmp .next
 
 .mouse:
@@ -3356,6 +3360,6 @@ serial_print:
 
 c_runtime_ready_text db '  C runtime: freestanding i386 module online.',10,0
 c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
-c_html_demo_error db '  HTML5 DOM renderer failed.',10,0
+c_html_demo_error db '  HTML5 DOM renderer failed (stage/error): ',0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
