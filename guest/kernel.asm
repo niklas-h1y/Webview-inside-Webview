@@ -1367,6 +1367,7 @@ browser_rx_mode db 0
 browser_rx_state db 0
 browser_rx_digits db 0
 browser_rx_expected dw 0
+browser_render_error_code dd 0
 browser_rx_received dw 0
 browser_tag_state db 0
 browser_tag_closing db 0
@@ -3243,8 +3244,15 @@ browser_serial_poll:
     pop eax
     call print_hex32
     call newline
+    ; Include the exact C/NetSurf error code in the CI serial transcript.
     mov esi, browser_render_error_serial
     call serial_print
+    mov eax, [browser_render_error_code]
+    call serial_print_hex32
+    mov al, 13
+    call serial_putc
+    mov al, 10
+    call serial_putc
     jmp .poll
 .reset:
     mov byte [browser_rx_state], 0
