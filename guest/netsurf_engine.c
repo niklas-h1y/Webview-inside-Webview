@@ -15,6 +15,7 @@
 typedef struct {
     emit_fn out;
     unsigned int emitted;
+    unsigned int visible_chars;
     unsigned char last;
     unsigned char pending_space;
     unsigned char skip_head;
@@ -25,6 +26,7 @@ static void output(render_state *state, unsigned char ch)
     if (state->out != (emit_fn)0) state->out(ch);
     state->last = ch;
     state->emitted = 1;
+    if (ch >= 32 && ch <= 126) ++state->visible_chars;
 }
 
 static void output_text(render_state *state, const char *text)
@@ -211,6 +213,7 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
     dom_hubbub_parser_destroy(parser);
     dom_node_unref(document);
     if (dom_error != DOM_NO_ERR) return 0x40000 | ((unsigned int)dom_error & 0xffffu);
+    if (state.visible_chars == 0) return 0x50000;
     line_break(&state);
     return 0;
 }
