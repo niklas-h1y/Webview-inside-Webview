@@ -181,8 +181,10 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
     render_state state = {0};
 
     state.out = out;
-    params.enc = "UTF-8";
-    params.fix_enc = true;
+    /* Let Hubbub perform HTML encoding detection. Passing a forced charset
+     * currently reaches its BADENCODING path in the freestanding guest. */
+    params.enc = NULL;
+    params.fix_enc = false;
     params.enable_script = false;
 
     error = dom_hubbub_parser_create(&params, &parser, &document);
