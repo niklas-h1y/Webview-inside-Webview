@@ -3,7 +3,7 @@
 # then inject the same length-prefixed COM1 frame used by the browser UI.
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 command -v qemu-system-i386 >/dev/null
@@ -26,7 +26,6 @@ python3 - <<'PY'
 import pathlib
 import socket
 import subprocess
-import sys
 import time
 
 port = 43217
@@ -76,7 +75,7 @@ try:
     html = pathlib.Path("browser-demo.html").read_bytes()
     if len(html) > 65535:
         raise RuntimeError("browser-demo.html exceeds the guest serial frame limit")
-    sock.sendall(b"\\x02" + f"{len(html):04X}".encode("ascii") + b"\\n")
+    sock.sendall(b"\x02" + f"{len(html):04X}".encode("ascii") + b"\n")
     for offset in range(0, len(html), 8):
         sock.sendall(html[offset:offset + 8])
         time.sleep(0.01)
