@@ -10,7 +10,21 @@ mkdir -p "$WORK" "$PREFIX"
 
 clone() {
   local name="$1"
-  git clone --depth 1 "https://github.com/netsurf-browser/$name.git" "$WORK/$name"
+  local url="https://github.com/netsurf-browser/$name.git"
+  local attempt
+  rm -rf "$WORK/$name"
+  for attempt in 1 2 3 4 5; do
+    echo "Cloning $name (attempt $attempt/5)..."
+    if git -c http.version=HTTP/1.1 clone --depth 1 "$url" "$WORK/$name"; then
+      return 0
+    fi
+    rm -rf "$WORK/$name"
+    if [ "$attempt" -lt 5 ]; then
+      sleep $((attempt * 5))
+    fi
+  done
+  echo "ERROR: unable to clone $name after 5 attempts" >&2
+  return 1
 }
 
 clone buildsystem
