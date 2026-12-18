@@ -262,6 +262,33 @@ protected_entry:
     mov esi, boot_signal
     call serial_print
 
+%ifdef NETSURF_BOOT_TEST
+    ; CI-only end-to-end test: run the real relocated guest renderer before
+    ; entering the interactive shell, then report the result over COM1.
+    push dword c_browser_emit
+    push dword 1
+    mov eax, 0x00100000
+    call eax
+    add esp, 8
+    cmp eax, 0x48544D4C
+    jne .netsurf_test_failed
+    mov esi, netsurf_test_pass
+    call serial_print
+    jmp .netsurf_test_halt
+.netsurf_test_failed:
+    push eax
+    mov esi, netsurf_test_fail
+    call serial_print
+    pop eax
+    call serial_print_hex32
+    mov esi, netsurf_test_newline
+    call serial_print
+.netsurf_test_halt:
+    cli
+    hlt
+    jmp .netsurf_test_halt
+%endif
+
     mov edi, 0xB8000
     mov esi, banner
     call puts
@@ -3358,8 +3385,33 @@ serial_print:
 .done:
     ret
 
+; Emit the eight hexadecimal digits in EAX over COM1.
+serial_print_hex32:
+    pushad
+    mov ebx, eax
+    mov ecx, 8
+.digit:
+    mov eax, ebx
+    shr eax, 28
+    and eax, 0x0F
+    mov al, [hex_digits + eax]
+.wait:
+    mov dx, 0x3FD
+    in ah, dx
+    test ah, 0x20
+    jz .wait
+    mov dx, 0x3F8
+    out dx, al
+    shl ebx, 4
+    loop .digit
+    popad
+    ret
+
 c_runtime_ready_text db '  C runtime: freestanding i386 module online.',10,0
 c_html_demo_done db '  HTML5 DOM renderer complete.',10,0
 c_html_demo_error db '  HTML5 DOM renderer failed (stage/error): ',0
 
 boot_signal db 'WEBVIEW_OS_BOOTED',13,10,0
+netsurf_test_pass db 'NETSURF_BOOT_TEST_PASS',13,10,0
+netsurf_test_fail db 'NETSURF_BOOT_TEST_FAIL:',0
+netsurf_test_newline db 13,10,0
