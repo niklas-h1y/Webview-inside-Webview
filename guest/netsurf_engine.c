@@ -176,7 +176,6 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
     dom_hubbub_parser_params params = {0};
     dom_hubbub_parser *parser = NULL;
     dom_document *document = NULL;
-    dom_node *root = NULL;
     dom_hubbub_error error;
     dom_exception dom_error;
     render_state state = {0};
@@ -202,16 +201,11 @@ int netsurf_render_html(const char *html, size_t length, emit_fn out)
 
     /* Keep the parser alive while using its document. Some parser builds
      * retain document-owned state until parser destruction. */
-    dom_error = dom_document_get_document_element(document, &root);
-    if (dom_error != DOM_NO_ERR || root == NULL) {
-        dom_hubbub_parser_destroy(parser);
-        dom_node_unref(document);
-        return 0x30000 | ((unsigned int)dom_error & 0xffffu);
-    }
-
+    /* Walk from the document node itself. This avoids a separate
+     * documentElement lookup and naturally visits the html element and
+     * its descendants through the DOM child list. */
     dom_error = libdom_treewalk(DOM_WALK_ENABLE_ALL, render_dom_node,
-                                root, &state);
-    dom_node_unref(root);
+                                (dom_node *)document, &state);
     dom_hubbub_parser_destroy(parser);
     dom_node_unref(document);
     if (dom_error != DOM_NO_ERR) return 0x40000 | ((unsigned int)dom_error & 0xffffu);
