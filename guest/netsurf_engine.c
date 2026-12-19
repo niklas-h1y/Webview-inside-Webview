@@ -7,7 +7,7 @@
 #include <string.h>
 
 #include <dom/dom.h>
-#include <dom/element.h>
+#include <dom/core/element.h>
 #include <dom/walk.h>
 #include <dom/bindings/hubbub/parser.h>
 
