@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include <dom/dom.h>
+#include <dom/element.h>
 #include <dom/walk.h>
 #include <dom/bindings/hubbub/parser.h>
 
@@ -20,6 +21,16 @@ typedef struct {
     unsigned char pending_space;
     unsigned char skip_head;
 } render_state;
+
+#define STYLE_COLOR 1u
+#define STYLE_BACKGROUND 2u
+#define STYLE_SIZE 4u
+
+typedef struct {
+    int color;
+    int background;
+    int size;
+} inline_style;
 
 static void output(render_state *state, unsigned char ch)
 {
@@ -59,6 +70,125 @@ static int dom_name_is(const dom_string *name, const char *literal)
     return 1;
 }
 
+
+static int css_palette(const uint8_t *value, size_t length)
+{
+    char text[24];
+    size_t n = length < sizeof(text) - 1u ? length : sizeof(text) - 1u;
+    for (size_t i = 0; i < n; ++i) {
+        uint8_t ch = value[i];
+        if (ch >= 'A' && ch <= 'Z') ch = (uint8_t)(ch + ('a' - 'A'));
+        text[i] = (char)ch;
+    }
+    text[n] = 0;
+    if (!strcmp(text, "black")) return 0;
+    if (!strcmp(text, "red")) return 1;
+    if (!strcmp(text, "green") || !strcmp(text, "lime")) return 2;
+    if (!strcmp(text, "yellow") || !strcmp(text, "orange")) return 3;
+    if (!strcmp(text, "blue") || !strcmp(text, "navy")) return 4;
+    if (!strcmp(text, "magenta") || !strcmp(text, "purple")) return 5;
+    if (!strcmp(text, "cyan") || !strcmp(text, "teal")) return 6;
+    if (!strcmp(text, "white") || !strcmp(text, "gray") || !strcmp(text, "grey")) return 7;
+    if (n == 4 && text[0] == '#') {
+        char expanded[7] = {'#',text[1],text[1],text[2],text[2],text[3],text[3]};
+        unsigned int rgb[3] = {0,0,0};
+        for (unsigned int k = 0; k < 3; ++k) {
+            char a = expanded[1 + k * 2], b = expanded[2 + k * 2];
+            unsigned int x = a >= '0' && a <= '9' ? (unsigned int)(a-'0') :
+                a >= 'a' && a <= 'f' ? (unsigned int)(a-'a'+10) : 99u;
+            unsigned int y = b >= '0' && b <= '9' ? (unsigned int)(b-'0') :
+                b >= 'a' && b <= 'f' ? (unsigned int)(b-'a'+10) : 99u;
+            if (x > 15 || y > 15) return -1;
+            rgb[k] = x * 16u + y;
+        }
+        if (rgb[0] > 190 && rgb[1] > 190 && rgb[2] > 190) return 7;
+        if (rgb[0] > rgb[1] * 1.35 && rgb[0] > rgb[2] * 1.35) return 1;
+        if (rgb[1] > rgb[0] * 1.25 && rgb[1] > rgb[2] * 1.25) return 2;
+        if (rgb[2] > rgb[0] * 1.25 && rgb[2] > rgb[1] * 1.25) return 4;
+        if (rgb[0] > 100 && rgb[2] > 100) return 5;
+        if (rgb[1] > 100 && rgb[2] > 100) return 6;
+        return 0;
+    }
+    if (n == 7 && text[0] == '#') {
+        unsigned int rgb[3] = {0,0,0};
+        for (unsigned int k = 0; k < 3; ++k) {
+            char a=text[1+k*2], b=text[2+k*2];
+            unsigned int x=a>='0'&&a<='9'?(unsigned int)(a-'0'):a>='a'&&a<='f'?(unsigned int)(a-'a'+10):99u;
+            unsigned int y=b>='0'&&b<='9'?(unsigned int)(b-'0'):b>='a'&&b<='f'?(unsigned int)(b-'a'+10):99u;
+            if(x>15||y>15)return -1;
+            rgb[k]=x*16u+y;
+        }
+        if(rgb[0]>190&&rgb[1]>190&&rgb[2]>190)return 7;
+        if(rgb[0]>rgb[1]*1.35&&rgb[0]>rgb[2]*1.35)return 1;
+        if(rgb[1]>rgb[0]*1.25&&rgb[1]>rgb[2]*1.25)return 2;
+        if(rgb[2]>rgb[0]*1.25&&rgb[2]>rgb[1]*1.25)return 4;
+        if(rgb[0]>100&&rgb[2]>100)return 5;
+        if(rgb[1]>100&&rgb[2]>100)return 6;
+        return 0;
+    }
+    return -1;
+}
+
+static void parse_inline_style(const uint8_t *data, size_t length, inline_style *style)
+{
+    size_t pos = 0;
+    style->color = style->background = style->size = -1;
+    while (pos < length) {
+        size_t end = pos, colon, value_start, value_end;
+        while (end < length && data[end] != ';') ++end;
+        colon = pos;
+        while (colon < end && data[colon] != ':') ++colon;
+        if (colon < end) {
+            size_t key_start=pos, key_end=colon;
+            while(key_start<key_end&&(data[key_start]==' '||data[key_start]=='\\t'))++key_start;
+            while(key_end>key_start&&(data[key_end-1]==' '||data[key_end-1]=='\\t'))--key_end;
+            value_start=colon+1; value_end=end;
+            while(value_start<value_end&&(data[value_start]==' '||data[value_start]=='\\t'))++value_start;
+            while(value_end>value_start&&(data[value_end-1]==' '||data[value_end-1]=='\\t'))--value_end;
+            if(key_end-key_start==5&&!memcmp(data+key_start,"color",5))
+                style->color=css_palette(data+value_start,value_end-value_start);
+            else if((key_end-key_start==15&&!memcmp(data+key_start,"background-color",15)) ||
+                    (key_end-key_start==10&&!memcmp(data+key_start,"background",10)))
+                style->background=css_palette(data+value_start,value_end-value_start);
+            else if(key_end-key_start==9&&!memcmp(data+key_start,"font-size",9)) {
+                size_t v=value_end-value_start;
+                if ((v>=5&&(!memcmp(data+value_start,"large",5)||!memcmp(data+value_start,"LARGE",5))) ||
+                    (v>=2&&data[value_start]>='2'&&data[value_start]<='9')) style->size=2;
+                else if(v) style->size=1;
+            }
+        }
+        pos=end+1;
+    }
+}
+
+static void get_inline_style(dom_node *node, inline_style *style)
+{
+    static const uint8_t attribute[] = "style";
+    dom_string *name = NULL, *value = NULL;
+    style->color = style->background = style->size = -1;
+    if (dom_string_create_interned(attribute, sizeof(attribute)-1u, &name) != DOM_NO_ERR)
+        return;
+    if (dom_element_get_attribute((dom_element *)node, name, &value) == DOM_NO_ERR && value != NULL) {
+        parse_inline_style(dom_string_data(value), dom_string_byte_length(value), style);
+        dom_string_unref(value);
+    }
+    dom_string_unref(name);
+}
+
+static void emit_inline_style(render_state *state, const inline_style *style)
+{
+    if (style->color >= 0) { output(state, 0x1c); output(state, (unsigned char)style->color); }
+    if (style->background >= 0) { output(state, 0x1d); output(state, (unsigned char)style->background); }
+    if (style->size >= 0) { output(state, 0x1e); output(state, (unsigned char)style->size); }
+}
+
+static void reset_inline_style(render_state *state, const inline_style *style)
+{
+    if (style->color >= 0) { output(state, 0x1c); output(state, 7); }
+    if (style->background >= 0) { output(state, 0x1d); output(state, 0); }
+    if (style->size >= 0) { output(state, 0x1e); output(state, 1); }
+}
+
 static void render_text_node(render_state *state, dom_node *node)
 {
     dom_string *value = NULL;
@@ -93,6 +223,7 @@ static enum dom_walk_cmd render_dom_node(enum dom_walk_stage stage,
 {
     render_state *state = (render_state *)pw;
     dom_string *name = NULL;
+    inline_style style;
 
     if (type == DOM_TEXT_NODE && stage == DOM_WALK_STAGE_ENTER) {
         render_text_node(state, node);
@@ -102,7 +233,9 @@ static enum dom_walk_cmd render_dom_node(enum dom_walk_stage stage,
     if (dom_node_get_node_name(node, &name) != DOM_NO_ERR || name == NULL)
         return DOM_WALK_CMD_ABORT;
 
+    get_inline_style(node, &style);
     if (stage == DOM_WALK_STAGE_ENTER) {
+        emit_inline_style(state, &style);
         if (dom_name_is(name, "head") || dom_name_is(name, "script") ||
             dom_name_is(name, "style") || dom_name_is(name, "noscript")) {
             dom_string_unref(name);
@@ -147,6 +280,7 @@ static enum dom_walk_cmd render_dom_node(enum dom_walk_stage stage,
             output_text(state, " | ");
         }
     } else {
+        reset_inline_style(state, &style);
         if (dom_name_is(name, "h1")) {
             output(state, 0x1e); output(state, 1);
             output(state, 0x1c); output(state, 7);
