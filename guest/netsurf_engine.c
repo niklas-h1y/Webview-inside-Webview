@@ -169,7 +169,7 @@ static void get_inline_style(dom_node *node, inline_style *style)
     if (dom_string_create_interned(attribute, sizeof(attribute)-1u, &name) != DOM_NO_ERR)
         return;
     if (dom_element_get_attribute((dom_element *)node, name, &value) == DOM_NO_ERR && value != NULL) {
-        parse_inline_style(dom_string_data(value), dom_string_byte_length(value), style);
+        parse_inline_style((const uint8_t *)dom_string_data(value), dom_string_byte_length(value), style);
         dom_string_unref(value);
     }
     dom_string_unref(name);
