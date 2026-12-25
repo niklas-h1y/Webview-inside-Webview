@@ -170,6 +170,13 @@ int memcmp(const void *left, const void *right, size_t length)
 
 size_t strlen(const char *s) { size_t n = 0; while (s[n]) ++n; return n; }
 
+int strcmp(const char *a, const char *b)
+{
+    while (*a && *a == *b) { ++a; ++b; }
+    return (unsigned char)*a < (unsigned char)*b ? -1 :
+           (unsigned char)*a > (unsigned char)*b ? 1 : 0;
+}
+
 int strncmp(const char *a, const char *b, size_t n)
 {
     for (u32 i = 0; i < n; ++i) {
