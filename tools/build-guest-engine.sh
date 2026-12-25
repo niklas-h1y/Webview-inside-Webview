@@ -26,12 +26,18 @@ gcc "${COMMON_FLAGS[@]}" -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
 gcc "${COMMON_FLAGS[@]}" \
   -c "$ROOT/guest/netsurf_runtime.c" -o "$BUILD/netsurf-runtime.o"
 gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/soft3d.c" -o "$BUILD/soft3d.o"
-gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/dns.c" -o "$BUILD/dns.o"\ngcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/udp.c" -o "$BUILD/udp.o"
+gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/dns.c" -o "$BUILD/dns.o"
+gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/udp.c" -o "$BUILD/udp.o"
 
 gcc -std=c99 -Wall -Wextra -Werror \
   "$ROOT/tests/dns-smoke.c" "$ROOT/guest/dns.c" \
-  -o "$BUILD/dns-smoke"\n\ngcc -std=c99 -Wall -Wextra -Werror \\\n  "$ROOT/tests/udp-smoke.c" "$ROOT/guest/udp.c" \\\n  -o "$BUILD/udp-smoke"\n"$BUILD/udp-smoke"
+  -o "$BUILD/dns-smoke"
 "$BUILD/dns-smoke"
+
+gcc -std=c99 -Wall -Wextra -Werror \
+  "$ROOT/tests/udp-smoke.c" "$ROOT/guest/udp.c" \
+  -o "$BUILD/udp-smoke"
+"$BUILD/udp-smoke"
 
 gcc -std=c99 -Wall -Wextra -Werror \
   "$ROOT/tests/soft3d-smoke.c" "$ROOT/guest/soft3d.c" \
@@ -43,7 +49,7 @@ gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -Wl,-T,"$ROOT/guest/kernel.ld" \
   -Wl,-Map="$BUILD/kernel-c.map" -Wl,--build-id=none \
   -o "$BUILD/kernel-c.elf" \
-  "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" "$BUILD/soft3d.o" "$BUILD/dns.o" \
+  "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" "$BUILD/soft3d.o" "$BUILD/dns.o" "$BUILD/udp.o" \
   -L"$PREFIX/lib" -Wl,--start-group \
   -ldom -lhubbub -lparserutils -lwapcaplet -Wl,--end-group -lgcc
 
