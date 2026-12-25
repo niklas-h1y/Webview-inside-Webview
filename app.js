@@ -45,6 +45,9 @@
   let activePageLinks = [];
   let activePageText = "";
   let pageLineOffset = 0;
+  let currentHtmlSource = "";
+  let currentHtmlUrl = "";
+  let currentHtmlTransport = "";
   const PAGE_WINDOW_LINES = 24;
   const addressHistory = [];
   let historyIndex = -1;
@@ -621,6 +624,12 @@
 
       appendSerial("[WebViewOS] External HTML retrieved through the reader bridge; page scripts are not executed by the guest renderer.\\n");
     }
+    if (sequence !== pageLoadSequence) return;
+    currentHtmlSource = source;
+    currentHtmlUrl = url;
+    currentHtmlTransport = transport;
+    $("view_html").disabled = false;
+    $("html_source_meta").textContent = url + " · " + new TextEncoder().encode(source).length.toLocaleString() + " bytes · " + transport;
     const document = extractGuestDocument(source, url);
     await waitForGuestBrowserMode();
     if (sequence !== pageLoadSequence) return;
@@ -643,6 +652,11 @@
     activePageLinks = [];
     activePageText = "";
     pageLineOffset = 0;
+    currentHtmlSource = "";
+    currentHtmlUrl = "";
+    currentHtmlTransport = "";
+    $("view_html").disabled = true;
+    $("html_source_meta").textContent = "Load a page to inspect its response HTML.";
     renderPageLinks();
     if (addHistory) {
       addressHistory.splice(historyIndex + 1);
@@ -840,6 +854,33 @@
     setCanvasDisplay();
   }
 
+  $("view_html").addEventListener("click", () => {
+    if (!currentHtmlSource) return;
+    $("html_source_meta").textContent = currentHtmlUrl + " · " +
+      new TextEncoder().encode(currentHtmlSource).length.toLocaleString() + " bytes · " + currentHtmlTransport;
+    $("html_source_text").value = currentHtmlSource;
+    $("html_source_dialog").showModal();
+  });
+  $("html_source_close").addEventListener("click", () => $("html_source_dialog").close());
+  $("html_source_copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(currentHtmlSource);
+      $("html_source_copy").textContent = "Copied";
+      setTimeout(() => { $("html_source_copy").textContent = "Copy"; }, 1500);
+    } catch (error) {
+      appendSerial("[WebViewOS] Could not copy HTML source: " + (error.message || String(error)) + "\n");
+    }
+  });
+  $("html_source_download").addEventListener("click", () => {
+    if (!currentHtmlSource) return;
+    const blob = new Blob([currentHtmlSource], { type: "text/html;charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = (new URL(currentHtmlUrl)).hostname.replace(/[^a-z0-9.-]/gi, "_") + ".html";
+    anchor.click();
+    URL.revokeObjectURL(objectUrl);
+  });
   $("address_form").addEventListener("submit", (event) => {
     event.preventDefault();
     navigate($("address").value);
