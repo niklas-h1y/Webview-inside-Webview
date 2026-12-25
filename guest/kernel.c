@@ -1,5 +1,6 @@
 /* WebViewOS freestanding i386 kernel entry and C runtime bridge. */
 #include "include/webviewos.h"
+#include "include/udp.h"
 
 extern u8 __bss_start[];
 extern u8 __bss_end[];
@@ -40,6 +41,21 @@ void *c_malloc(u32 size)
     return malloc(size);
 }
 
+typedef struct {
+    const wos_u8 *packet;
+    wos_u32 packet_length;
+    wos_u32 source_ipv4_wire;
+    wos_u32 destination_ipv4_wire;
+} wos_udp_call;
+
+static wos_u32 swap_ipv4_bytes(wos_u32 value)
+{
+    return ((value & 0x000000FFu) << 24) |
+           ((value & 0x0000FF00u) << 8) |
+           ((value & 0x00FF0000u) >> 8) |
+           ((value & 0xFF000000u) >> 24);
+}
+
 u32 c_kernel_entry(u32 operation, emit_fn out, const char *html, u32 length)
 {
     static const char demo[] =
@@ -68,6 +84,21 @@ u32 c_kernel_entry(u32 operation, emit_fn out, const char *html, u32 length)
     if (operation == 0) {
         c_heap_reset();
         return 0x43505242u;
+    }
+    if (operation == 3) {
+        const wos_udp_call *call = (const wos_udp_call *)html;
+        wos_udp_datagram datagram;
+        int result;
+        if (!call || length != (u32)sizeof(*call) ||
+            !call->packet || call->packet_length > 65535u)
+            return 0x55450001u;
+        result = wos_udp_parse_ipv4(call->packet, call->packet_length,
+                                    swap_ipv4_bytes(call->source_ipv4_wire),
+                                    swap_ipv4_bytes(call->destination_ipv4_wire),
+                                    &datagram);
+        if (result != 0)
+            return 0x55450000u | ((u32)(-result) & 0xFFFFu);
+        return 0x55440000u | datagram.destination_port;
     }
     if (operation == 1 || operation == 2) {
         int result;
