@@ -79,7 +79,8 @@ uint32_t wos3d_triangle(wos3d_surface *s, const wos3d_vertex *a,
     if (ceil16(c->x) > maxx) maxx = ceil16(c->x);
     maxy = ceil16(a->y); if (ceil16(b->y) > maxy) maxy = ceil16(b->y);
     if (ceil16(c->y) > maxy) maxy = ceil16(c->y);
-    if (minx < 0) minx = 0; if (miny < 0) miny = 0;
+    if (minx < 0) minx = 0;
+    if (miny < 0) miny = 0;
     if (maxx > s->width) maxx = s->width;
     if (maxy > s->height) maxy = s->height;
     if (minx >= maxx || miny >= maxy) return 0;
