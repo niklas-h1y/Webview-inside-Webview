@@ -1400,7 +1400,8 @@ netstat_tx_errors db '  Ethernet transmit errors: 0x',0
 netstat_arp_requests db '  ARP requests received: 0x',0
 netstat_arp_replies db '  ARP replies transmitted: 0x',0
 netstat_arp_invalid db '  Invalid ARP packets: 0x',0
-netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0\nnetstat_ipv4_stage db '  Last IPv4 validation failure stage: 0x',0
+netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0
+netstat_ipv4_stage db '  Last IPv4 validation failure stage: 0x',0
 netstat_udp_valid db '  UDP datagrams validated: 0x',0
 netstat_udp_invalid db '  Invalid UDP datagrams: 0x',0
 netstat_dhcp_frames db '  DHCP UDP frames: 0x',0
@@ -1427,7 +1428,8 @@ net_tx_errors dd 0
 net_arp_requests dd 0
 net_arp_replies dd 0
 net_arp_invalid dd 0
-net_ipv4_invalid dd 0\nnet_ipv4_invalid_stage db 0
+net_ipv4_invalid dd 0
+net_ipv4_invalid_stage db 0
 net_udp_valid dd 0
 net_udp_invalid dd 0
 net_udp_context times 4 dd 0
