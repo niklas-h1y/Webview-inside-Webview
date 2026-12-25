@@ -26,6 +26,7 @@
     <div class="toolbar-actions">
       <button id="save_state" class="action-button" type="button">Save state</button>
       <button id="restore_state" class="action-button" type="button">Restore</button>
+      <button id="view_html" class="action-button" type="button" disabled>HTML source</button>
       <button id="serial_toggle" class="action-button" type="button" aria-expanded="false">Diagnostics</button>
       <button id="keyboard_toggle" class="action-button" type="button" aria-expanded="false">Keyboard</button>
       <button id="fullscreen" class="icon-button" type="button" title="Toggle fullscreen" aria-label="Toggle fullscreen">⛶</button>
@@ -53,6 +54,18 @@
       </div>
     </div>
   </main>
+
+  <dialog id="html_source_dialog" aria-labelledby="html_source_title">
+    <div class="html-source-heading">
+      <div><strong id="html_source_title">Retrieved HTML source</strong><p id="html_source_meta">Load a page to inspect its response HTML.</p></div>
+      <button id="html_source_close" type="button" aria-label="Close HTML source">Close</button>
+    </div>
+    <textarea id="html_source_text" readonly spellcheck="false" aria-label="Retrieved HTML source"></textarea>
+    <div class="html-source-actions">
+      <button id="html_source_copy" type="button">Copy</button>
+      <button id="html_source_download" type="button">Download .html</button>
+    </div>
+  </dialog>
 
   <section id="virtual_keyboard" aria-label="On-screen keyboard" aria-hidden="true">
     <div class="virtual-keyboard-heading">
