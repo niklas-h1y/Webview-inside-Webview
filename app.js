@@ -561,7 +561,7 @@
     setStatus("Loading page", "loading");
     appendSerial("[WebViewOS] Fetching " + url + "\n");
     let source = "";
-    let transport = "direct";
+    let transport = "Origin response (CORS-readable)";
     try {
       const response = await fetch(url, { mode: "cors", credentials: "omit", cache: "no-store", redirect: "follow" });
       if (!response.ok) throw new Error("Page request failed with HTTP " + response.status + ".");
@@ -615,9 +615,9 @@
           throw new Error("Reader returned no usable page content (content type: " +
             (contentType || "unknown") + "). Response starts: " + preview);
         }
-        transport = "HTML reader text fallback";
+        transport = "Reader text converted to HTML (not origin source)";
       } else {
-        transport = "HTML reader bridge";
+        transport = "Reader-generated HTML (not guaranteed origin source)";
       }
       appendSerial("[WebViewOS] External page retrieved through " + transport +
         "; page scripts are not executed by the guest renderer.\n");
