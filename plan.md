@@ -468,6 +468,16 @@ This major objective is complete only when all of the following are true:
 This target aims for the core HTML retrieval behavior of modern browsers. It does not by itself make WebViewOS equivalent to Chrome, Firefox or Safari: full CSS layout, JavaScript/DOM APIs, storage, accessibility, media, extensions, WebAssembly, WebGPU/WebGL and broad web-platform conformance remain separate engine milestones. No browser can promise successful retrieval from literally every website under every network/server/security condition.
 
 
+## Guest UDP receive integration milestone (implementation added; CI verification pending)
+
+- Connected the existing assembly IPv4 receive path to the linked guest C runtime using C entry operation 3 and a bounded four-field call context.
+- Every unfragmented IPv4 UDP packet that passes the assembly IPv4 checks is now passed through `wos_udp_parse_ipv4`; the C codec validates the UDP declared length and verifies nonzero checksums against the source/destination IPv4 pseudo-header. Zero UDP checksums remain accepted for IPv4.
+- The assembly bridge passes the packet pointer, bounded UDP length and the raw source/destination address words; the C bridge converts the address byte order before checksum verification.
+- DHCP remains the only UDP application protocol consumed after validation. Other valid UDP datagrams are currently counted and ignored.
+- `netstat` now reports validated and invalid UDP datagram counters.
+- **Important runtime consideration:** the existing C entry clears the C module's BSS on every call. The UDP bridge is stateless and uses only stack-local data plus the assembly-owned context, so it does not depend on persistent C globals.
+- **Scope limitation:** this does not yet transmit DNS queries, parse DNS responses in the live receive path, implement ARP neighbor routing for arbitrary destinations, or provide TCP/TLS/HTTP. It establishes a live validation/dispatch seam from NE2000 receive frames into the C UDP codec.
+
 ## IPv4 UDP codec milestone (implementation added; integration pending)
 
 - Added `guest/udp.c` and `guest/include/udp.h` with bounded IPv4 UDP datagram construction and parsing.
