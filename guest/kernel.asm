@@ -658,6 +658,16 @@ protected_entry:
     mov eax, [net_ipv4_invalid]
     call print_hex32
     call newline
+    mov esi, netstat_udp_valid
+    call puts
+    mov eax, [net_udp_valid]
+    call print_hex32
+    call newline
+    mov esi, netstat_udp_invalid
+    call puts
+    mov eax, [net_udp_invalid]
+    call print_hex32
+    call newline
     mov esi, netstat_dhcp_frames
     call puts
     mov eax, [net_dhcp_frames]
@@ -1391,6 +1401,8 @@ netstat_arp_requests db '  ARP requests received: 0x',0
 netstat_arp_replies db '  ARP replies transmitted: 0x',0
 netstat_arp_invalid db '  Invalid ARP packets: 0x',0
 netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0
+netstat_udp_valid db '  UDP datagrams validated: 0x',0
+netstat_udp_invalid db '  Invalid UDP datagrams: 0x',0
 netstat_dhcp_frames db '  DHCP UDP frames: 0x',0
 netstat_dhcp_offers db '  DHCP offers accepted: 0x',0
 netstat_dhcp_acks db '  DHCP acknowledgements accepted: 0x',0
@@ -1416,6 +1428,9 @@ net_arp_requests dd 0
 net_arp_replies dd 0
 net_arp_invalid dd 0
 net_ipv4_invalid dd 0
+net_udp_valid dd 0
+net_udp_invalid dd 0
+net_udp_context times 4 dd 0
 net_dhcp_frames dd 0
 net_dhcp_offers dd 0
 net_dhcp_acks dd 0
@@ -2114,14 +2129,6 @@ ne2k_process_ipv4:
     jb .invalid
     movzx ebx, byte [net_ip_header_len]
     lea esi, [net_rx_buffer+14+ebx]
-    mov ax, [esi]
-    xchg al, ah
-    cmp ax, 67
-    jne .done
-    mov ax, [esi+2]
-    xchg al, ah
-    cmp ax, 68
-    jne .done
     mov ax, [esi+4]
     xchg al, ah
     cmp ax, 8
@@ -2134,9 +2141,42 @@ ne2k_process_ipv4:
     sub eax, edx
     cmp ebx, eax
     ja .invalid
+    ; Validate every UDP datagram in the guest C codec, including its
+    ; IPv4 pseudo-header checksum. The context lives in assembly memory;
+    ; C operation 3 returns 0x5544xxxx for a validated datagram.
+    mov [net_udp_context], esi
+    mov [net_udp_context+4], ebx
+    mov eax, [net_rx_buffer+26]
+    mov [net_udp_context+8], eax
+    mov eax, [net_rx_buffer+30]
+    mov [net_udp_context+12], eax
+    push dword 16
+    push dword net_udp_context
+    push dword 0
+    push dword 3
+    mov eax, 0x00100000
+    call eax
+    add esp, 16
+    mov edx, eax
+    and edx, 0xFFFF0000
+    cmp edx, 0x55440000
+    jne .udp_invalid
+    inc dword [net_udp_valid]
+    ; DHCP remains the only UDP application handler at this stage.
+    mov ax, [esi]
+    xchg al, ah
+    cmp ax, 67
+    jne .done
+    mov ax, [esi+2]
+    xchg al, ah
+    cmp ax, 68
+    jne .done
     add esi, 8
     sub ebx, 8
     call ne2k_process_dhcp
+    jmp .done
+.udp_invalid:
+    inc dword [net_udp_invalid]
     jmp .done
 .invalid:
     inc dword [net_ipv4_invalid]
