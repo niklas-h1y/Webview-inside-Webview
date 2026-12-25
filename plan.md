@@ -466,3 +466,14 @@ This major objective is complete only when all of the following are true:
 9. The compatibility matrix documents remaining gaps, and no unsupported protocol/API is advertised as implemented.
 
 This target aims for the core HTML retrieval behavior of modern browsers. It does not by itself make WebViewOS equivalent to Chrome, Firefox or Safari: full CSS layout, JavaScript/DOM APIs, storage, accessibility, media, extensions, WebAssembly, WebGPU/WebGL and broad web-platform conformance remain separate engine milestones. No browser can promise successful retrieval from literally every website under every network/server/security condition.
+
+
+## DNS codec milestone (implementation added; CI verification pending)
+
+- Added a freestanding guest DNS wire-format module in `guest/dns.c` with a public interface in `guest/include/dns.h`.
+- The query builder emits recursive A/IN questions, lowercases ASCII labels, validates label/name lengths, and respects the caller-provided output capacity.
+- The response parser validates transaction ID, response/opcode/truncation/rcode flags, exactly one matching A/IN question, bounded answer counts, record bounds, and compressed DNS names with pointer-jump limits. It returns an IPv4 address in host byte order only for an A record whose owner matches the queried name.
+- Added host-native smoke tests for query bytes, case normalization, invalid names, insufficient buffers, compressed answer names, transaction-ID mismatch, NXDOMAIN, and truncated packets.
+- The guest build now compiles and links the DNS codec and runs its smoke test under strict `-Wall -Wextra -Werror` flags.
+- **Scope limitation:** this is DNS message construction/parsing only. It does not yet transmit UDP packets, perform DNS lookups, follow CNAME chains, cache results, support AAAA, or connect DNS to guest URL navigation. DNS transport depends on completing IPv4/UDP transmit, routing and receive dispatch.
+- **Status:** implementation is committed; mark verified only after the latest GitHub Actions build and DNS smoke test pass.
