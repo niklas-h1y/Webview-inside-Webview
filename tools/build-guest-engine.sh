@@ -26,11 +26,11 @@ gcc "${COMMON_FLAGS[@]}" -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
 gcc "${COMMON_FLAGS[@]}" \
   -c "$ROOT/guest/netsurf_runtime.c" -o "$BUILD/netsurf-runtime.o"
 gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/soft3d.c" -o "$BUILD/soft3d.o"
-gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/dns.c" -o "$BUILD/dns.o"
+gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/dns.c" -o "$BUILD/dns.o"\ngcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/udp.c" -o "$BUILD/udp.o"
 
 gcc -std=c99 -Wall -Wextra -Werror \
   "$ROOT/tests/dns-smoke.c" "$ROOT/guest/dns.c" \
-  -o "$BUILD/dns-smoke"
+  -o "$BUILD/dns-smoke"\n\ngcc -std=c99 -Wall -Wextra -Werror \\\n  "$ROOT/tests/udp-smoke.c" "$ROOT/guest/udp.c" \\\n  -o "$BUILD/udp-smoke"\n"$BUILD/udp-smoke"
 "$BUILD/dns-smoke"
 
 gcc -std=c99 -Wall -Wextra -Werror \
