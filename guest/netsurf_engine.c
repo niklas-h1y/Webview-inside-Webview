@@ -140,11 +140,11 @@ static void parse_inline_style(const uint8_t *data, size_t length, inline_style 
         while (colon < end && data[colon] != ':') ++colon;
         if (colon < end) {
             size_t key_start=pos, key_end=colon;
-            while(key_start<key_end&&(data[key_start]==' '||data[key_start]=='\\t'))++key_start;
-            while(key_end>key_start&&(data[key_end-1]==' '||data[key_end-1]=='\\t'))--key_end;
+            while(key_start<key_end&&(data[key_start]==' '||data[key_start]=='\t'))++key_start;
+            while(key_end>key_start&&(data[key_end-1]==' '||data[key_end-1]=='\t'))--key_end;
             value_start=colon+1; value_end=end;
-            while(value_start<value_end&&(data[value_start]==' '||data[value_start]=='\\t'))++value_start;
-            while(value_end>value_start&&(data[value_end-1]==' '||data[value_end-1]=='\\t'))--value_end;
+            while(value_start<value_end&&(data[value_start]==' '||data[value_start]=='\t'))++value_start;
+            while(value_end>value_start&&(data[value_end-1]==' '||data[value_end-1]=='\t'))--value_end;
             if(key_end-key_start==5&&!memcmp(data+key_start,"color",5))
                 style->color=css_palette(data+value_start,value_end-value_start);
             else if((key_end-key_start==15&&!memcmp(data+key_start,"background-color",15)) ||
