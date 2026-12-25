@@ -152,3 +152,29 @@ button:disabled{opacity:.45;cursor:wait}
   #address{font-size:14px;min-height:36px}
   #go{min-height:36px}
 }
+
+
+/* Retrieved HTML source inspector */
+#html_source_dialog {
+  width: min(1100px, calc(100vw - 28px));
+  max-width: none;
+  max-height: min(88vh, 900px);
+  padding: 16px;
+  border: 1px solid var(--border, #394150);
+  border-radius: 12px;
+  color: inherit;
+  background: var(--panel, #151922);
+}
+#html_source_dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.html-source-heading, .html-source-actions {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.html-source-heading p { margin: 5px 0 12px; opacity: .7; overflow-wrap: anywhere; font-size: 12px; }
+#html_source_text {
+  display: block; box-sizing: border-box; width: 100%; height: min(65vh, 650px);
+  resize: vertical; padding: 12px; border: 1px solid var(--border, #394150);
+  border-radius: 8px; background: #080b10; color: #d7e2f0;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre; tab-size: 2;
+}
+.html-source-actions { justify-content: flex-end; margin-top: 12px; }
