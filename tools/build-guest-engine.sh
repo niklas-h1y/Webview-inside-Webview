@@ -25,13 +25,19 @@ gcc "${COMMON_FLAGS[@]}" -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
   -c "$ROOT/guest/netsurf_engine.c" -o "$BUILD/netsurf-engine.o"
 gcc "${COMMON_FLAGS[@]}" \
   -c "$ROOT/guest/netsurf_runtime.c" -o "$BUILD/netsurf-runtime.o"
+gcc "${COMMON_FLAGS[@]}" -c "$ROOT/guest/soft3d.c" -o "$BUILD/soft3d.o"
+
+gcc -std=c99 -Wall -Wextra -Werror \
+  "$ROOT/tests/soft3d-smoke.c" "$ROOT/guest/soft3d.c" \
+  -o "$BUILD/soft3d-smoke"
+"$BUILD/soft3d-smoke"
 
 gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -fno-stack-protector -fno-builtin \
   -Wl,-T,"$ROOT/guest/kernel.ld" \
   -Wl,-Map="$BUILD/kernel-c.map" -Wl,--build-id=none \
   -o "$BUILD/kernel-c.elf" \
-  "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" \
+  "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" "$BUILD/soft3d.o" \
   -L"$PREFIX/lib" -Wl,--start-group \
   -ldom -lhubbub -lparserutils -lwapcaplet -Wl,--end-group -lgcc
 
