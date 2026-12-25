@@ -468,6 +468,15 @@ This major objective is complete only when all of the following are true:
 This target aims for the core HTML retrieval behavior of modern browsers. It does not by itself make WebViewOS equivalent to Chrome, Firefox or Safari: full CSS layout, JavaScript/DOM APIs, storage, accessibility, media, extensions, WebAssembly, WebGPU/WebGL and broad web-platform conformance remain separate engine milestones. No browser can promise successful retrieval from literally every website under every network/server/security condition.
 
 
+## IPv4 UDP codec milestone (implementation added; integration pending)
+
+- Added `guest/udp.c` and `guest/include/udp.h` with bounded IPv4 UDP datagram construction and parsing.
+- The parser checks the UDP header and declared datagram length before exposing a payload. It verifies nonzero UDP checksums against the IPv4 pseudo-header and accepts a zero checksum as allowed for IPv4.
+- The builder writes ports, length, payload and a computed checksum; it rejects null payloads, oversized lengths and insufficient output capacity.
+- Added host-native smoke tests for round-trip parsing, odd-length payload checksum handling, corruption detection, malformed lengths, zero-checksum IPv4 datagrams and output-capacity rejection.
+- The guest build compiles and links the codec and runs its smoke test under strict compiler warnings.
+- **Scope limitation:** this is a reusable UDP codec, not yet wired into NE2000 receive dispatch or frame transmission. It does not open ports, resolve neighbors, send DNS queries or perform live networking. The next integration step is to connect the validated IPv4 receive path and packet transmitter to this API.
+
 ## DNS codec milestone (implementation added; CI verification pending)
 
 - Added a freestanding guest DNS wire-format module in `guest/dns.c` with a public interface in `guest/include/dns.h`.
