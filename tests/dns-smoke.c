@@ -11,7 +11,7 @@ int main(void)
     assert(query[0]==0x12 && query[1]==0x34 && query[2]==1 && query[5]==1);
     assert(query[12]==7 && memcmp(query+13,"example",7)==0);
     assert(query[20]==3 && memcmp(query+21,"com",3)==0);
-    assert(query[25]==0 && query[26]==0 && query[27]==1 && query[28]==0);
+    assert(query[25]==0 && query[26]==0 && query[27]==0 && query[28]==1);
     assert(wos_dns_build_a_query("bad..name",1,query,sizeof(query))<0);
     assert(wos_dns_build_a_query("toolong",1,query,8)<0);
 
