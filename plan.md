@@ -267,3 +267,21 @@ A milestone is complete only after the guest actually renders or interacts with 
 - LibCSS is built and its parser is tested, but its selector engine is not yet linked into the guest. There is no full CSS cascade, box layout, image decoder, JavaScript engine, or general web networking in the guest yet.
 - The guest module is freestanding i386 and links against the custom runtime plus `libgcc`. CI measured the current raw module at 506,688 bytes and verifies the fixed 512 KiB relocation slot.
 - **Status:** the NetSurf parser/DOM guest module and expanded boot image compiled successfully; the Pages deployment completed. The next acceptance test is to boot the live image and run `cweb` on the device.
+
+## 3D graphics and browser-independence requirements
+
+The product acceptance target is stronger than displaying a website in an iframe. WebViewOS must own the guest browser's document, JavaScript execution, navigation, input, and page state. It must not depend on embedding the destination site as a host DOM iframe. Using the outer browser only as a graphics-device backend is acceptable: that does not make the destination website an iframe.
+
+3D is a required browser capability, not a stretch goal. However, the current VBE linear framebuffer is only a pixel output surface; it is not a GPU and does not provide hardware-accelerated WebGL.
+
+Implementation stages:
+
+1. **Guest software 3D foundation:** add a bounded software rasterizer with triangle setup, perspective-correct interpolation, depth buffering, texture sampling, and basic lighting. This gives the guest a testable 3D path on the existing framebuffer, but is not expected to deliver high performance.
+2. **Virtual graphics device design:** define a versioned, bounds-checked command interface between the guest and the PWA graphics backend. Commands should describe resources, buffers, shaders/programs, textures, render targets, and draw operations; guest memory access and command sizes must be validated.
+3. **Host GPU acceleration backend:** execute validated guest graphics commands using the outer browser's WebGL context (WebGPU may be evaluated later). The host backend is a virtual GPU implementation only: it must not parse destination HTML, execute destination JavaScript, or take ownership of browser navigation or DOM state.
+4. **WebGL compatibility layer:** expose a deliberate, documented subset of WebGL to guest pages and translate it to the virtual graphics device. Add capabilities incrementally and test against known WebGL conformance samples and small real 3D demos. Do not claim WebGL support merely because the host canvas supports WebGL.
+5. **Integration and fallback:** render the guest browser's 2D page surface and 3D content into a coherent guest display, preserve input/context-loss handling, and fall back to software rendering when acceleration is unavailable where practical.
+
+Acceptance tests must include a guest-owned page rendering a rotating textured 3D object with depth testing, resize handling, and user interaction. A separate test must confirm the page and its scripts continue to run in the guest while the host only performs the requested graphics operations.
+
+The current 32-bit v86 guest, 1 MiB browser-engine heap, and VBE-only display are not sufficient for a performant modern WebGL implementation. Memory management, resource limits, graphics command transport, and guest/host synchronization must be engineered before advertising accelerated 3D support. Full WebGPU, advanced WebGL extensions, and broad compatibility with demanding 3D applications remain later targets, not initial promises.
