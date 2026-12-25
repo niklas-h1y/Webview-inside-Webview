@@ -1400,7 +1400,7 @@ netstat_tx_errors db '  Ethernet transmit errors: 0x',0
 netstat_arp_requests db '  ARP requests received: 0x',0
 netstat_arp_replies db '  ARP replies transmitted: 0x',0
 netstat_arp_invalid db '  Invalid ARP packets: 0x',0
-netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0
+netstat_ipv4_invalid db '  Invalid IPv4 packets: 0x',0\nnetstat_ipv4_stage db '  Last IPv4 validation failure stage: 0x',0
 netstat_udp_valid db '  UDP datagrams validated: 0x',0
 netstat_udp_invalid db '  Invalid UDP datagrams: 0x',0
 netstat_dhcp_frames db '  DHCP UDP frames: 0x',0
@@ -1427,7 +1427,7 @@ net_tx_errors dd 0
 net_arp_requests dd 0
 net_arp_replies dd 0
 net_arp_invalid dd 0
-net_ipv4_invalid dd 0
+net_ipv4_invalid dd 0\nnet_ipv4_invalid_stage db 0
 net_udp_valid dd 0
 net_udp_invalid dd 0
 net_udp_context times 4 dd 0
@@ -2088,51 +2088,82 @@ ne2k_copy_frame:
 ; rejects fragments for now; DHCP uses unfragmented IPv4/UDP datagrams.
 ne2k_process_ipv4:
     pushad
+    mov byte [net_ipv4_invalid_stage], 0
     cmp word [net_rx_payload_len], 34
-    jb .invalid
+    jae .length_ok
+    mov byte [net_ipv4_invalid_stage], 1
+    jmp .invalid
+.length_ok:
     mov al, [net_rx_buffer+14]
     mov ah, al
     and ah, 0xF0
     cmp ah, 0x40
-    jne .invalid
+    je .version_ok
+    mov byte [net_ipv4_invalid_stage], 2
+    jmp .invalid
+.version_ok:
     and al, 0x0F
     cmp al, 5
-    jb .invalid
+    jae .ihl_min_ok
+    mov byte [net_ipv4_invalid_stage], 3
+    jmp .invalid
+.ihl_min_ok:
     cmp al, 15
-    ja .invalid
+    jbe .ihl_max_ok
+    mov byte [net_ipv4_invalid_stage], 4
+    jmp .invalid
+.ihl_max_ok:
     shl al, 2
     mov [net_ip_header_len], al
     movzx ecx, al
     mov esi, net_rx_buffer+14
     call net_checksum_valid
-    jc .invalid
+    jnc .checksum_ok
+    mov byte [net_ipv4_invalid_stage], 5
+    jmp .invalid
+.checksum_ok:
     mov ax, [net_rx_buffer+16]
     xchg al, ah
     mov [net_ip_total_len], ax
     movzx eax, byte [net_ip_header_len]
     cmp [net_ip_total_len], ax
-    jb .invalid
+    jae .total_min_ok
+    mov byte [net_ipv4_invalid_stage], 6
+    jmp .invalid
+.total_min_ok:
     movzx eax, word [net_rx_payload_len]
     sub eax, 14
     cmp [net_ip_total_len], ax
-    ja .invalid
+    jbe .total_max_ok
+    mov byte [net_ipv4_invalid_stage], 7
+    jmp .invalid
+.total_max_ok:
     ; Only accept IPv4 packets without fragmentation at this stage.
     mov ax, [net_rx_buffer+20]
     xchg al, ah
     and ax, 0x3FFF
-    jnz .invalid
+    jz .fragment_ok
+    mov byte [net_ipv4_invalid_stage], 8
+    jmp .invalid
+.fragment_ok:
     cmp byte [net_rx_buffer+23], 17
     jne .done
     movzx eax, byte [net_ip_header_len]
     add eax, 8
     cmp [net_ip_total_len], ax
-    jb .invalid
+    jae .udp_min_ok
+    mov byte [net_ipv4_invalid_stage], 9
+    jmp .invalid
+.udp_min_ok:
     movzx ebx, byte [net_ip_header_len]
     lea esi, [net_rx_buffer+14+ebx]
     mov ax, [esi+4]
     xchg al, ah
     cmp ax, 8
-    jb .invalid
+    jae .udp_len_min_ok
+    mov byte [net_ipv4_invalid_stage], 10
+    jmp .invalid
+.udp_len_min_ok:
     movzx ebx, ax
     movzx eax, byte [net_ip_header_len]
     add eax, 14
@@ -2140,7 +2171,10 @@ ne2k_process_ipv4:
     movzx eax, word [net_ip_total_len]
     sub eax, edx
     cmp ebx, eax
-    ja .invalid
+    jbe .udp_len_max_ok
+    mov byte [net_ipv4_invalid_stage], 11
+    jmp .invalid
+.udp_len_max_ok:
     ; Validate every UDP datagram in the guest C codec, including its
     ; IPv4 pseudo-header checksum. The context lives in assembly memory;
     ; C operation 3 returns 0x5544xxxx for a validated datagram.
