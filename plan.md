@@ -285,3 +285,10 @@ Implementation stages:
 Acceptance tests must include a guest-owned page rendering a rotating textured 3D object with depth testing, resize handling, and user interaction. A separate test must confirm the page and its scripts continue to run in the guest while the host only performs the requested graphics operations.
 
 The current 32-bit v86 guest, 1 MiB browser-engine heap, and VBE-only display are not sufficient for a performant modern WebGL implementation. Memory management, resource limits, graphics command transport, and guest/host synchronization must be engineered before advertising accelerated 3D support. Full WebGPU, advanced WebGL extensions, and broad compatibility with demanding 3D applications remain later targets, not initial promises.
+
+## Retrieved HTML source inspection
+
+- The host fetch bridge now retains the exact response text it receives and exposes it through the **HTML source** toolbar action, with copy and download controls.
+- When the browser can read a destination response directly through CORS, the inspector shows that origin response body.
+- When CORS blocks direct access, the current Jina Reader fallback is explicitly labelled as reader-generated or converted HTML. It is not claimed to be byte-identical to the origin server's response.
+- A true original-response path for arbitrary sites still requires a controlled server-side fetch proxy (GitHub Pages is static and cannot host that proxy itself), or a guest-owned HTTP/TLS stack. This inspector makes the distinction visible rather than presenting transformed content as pure source.
