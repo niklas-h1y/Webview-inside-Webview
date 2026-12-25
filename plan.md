@@ -292,3 +292,177 @@ The current 32-bit v86 guest, 1 MiB browser-engine heap, and VBE-only display ar
 - When the browser can read a destination response directly through CORS, the inspector shows that origin response body.
 - When CORS blocks direct access, the current Jina Reader fallback is explicitly labelled as reader-generated or converted HTML. It is not claimed to be byte-identical to the origin server's response.
 - A true original-response path for arbitrary sites still requires a controlled server-side fetch proxy (GitHub Pages is static and cannot host that proxy itself), or a guest-owned HTTP/TLS stack. This inspector makes the distinction visible rather than presenting transformed content as pure source.
+
+
+## Expanded target: modern-browser-grade HTML retrieval and networking
+
+### Product requirement and realistic guarantee
+
+The goal is to retrieve the HTTP representation of a requested page using WebViewOS's own browser networking layer, rather than relying on the outer page's JavaScript `fetch()`, CORS-readable responses, or a reader service that rewrites the document. For a normal successful navigation, the HTML source inspector must show the decoded response body received for the final document URL, while retaining the response metadata and redirect history.
+
+"100% like modern browsers" is not a technically honest universal guarantee. Even Chrome, Firefox, and Safari cannot obtain a usable HTML document from every URL: a server may be unreachable, require authentication, deny automation, return an error, require a client certificate, or construct the visible page only after JavaScript executes. Some pages have no HTML document at all (for example, non-HTTP schemes, downloads, PDFs, or application protocols). The engineering target is therefore **modern-browser-style retrieval for standards-compliant HTTP(S) navigations**, with explicit, diagnosable outcomes for cases that cannot produce an HTML response. Never label transformed Reader output as origin HTML.
+
+### Architecture decision: own the navigation network stack
+
+- The guest browser engine owns navigation, URL parsing, origin/site state, request policy, document loading, and the HTML parser input.
+- The guest network stack owns DNS, TCP, TLS, HTTP request/response processing, redirects, decompression, and resource fetching. It must not depend on host-page CORS permission.
+- The v86 NE2000 adapter and virtual network transport provide packet I/O. The outer PWA/v86 environment may transport packets or expose a narrowly scoped network-device backend, but must not fetch destination pages and substitute their contents as the primary path.
+- Keep the existing host Fetch/Reader bridge as a clearly labelled temporary fallback and diagnostic comparison path. Make its provenance visible in the source inspector.
+- The host may provide a secure virtual network gateway or packet relay where the browser sandbox requires it. This gateway transports packets; it must not silently rewrite HTML or bypass guest browser security policy.
+- Keep browser chrome and guest-owned rendering architecture intact. Do not solve networking by embedding destination pages in iframes or by handing navigation to the host DOM.
+
+### Networking implementation roadmap
+
+#### N1. Packet transport and NIC correctness
+- Complete NE2000 receive/transmit reliability, ring wrap handling, malformed-frame rejection, bounded queues, and timeouts.
+- Prove bidirectional traffic with deterministic loopback/virtual-network tests and packet counters.
+- Document the v86 networking backend and its actual semantics. Distinguish packet relay from v86's browser-Fetch translation backend; the latter is not a guest-owned raw network stack.
+- Add packet capture/debug logging that can be enabled without flooding the guest console.
+
+**Exit criteria:** repeatable guest-originated and guest-received frames, verified checksums/lengths, no receive-ring deadlocks, and tests for malformed and oversized frames.
+
+#### N2. Ethernet, ARP, IPv4 and address configuration
+- Finish ARP request/reply and cache expiry/retry behavior.
+- Implement IPv4 transmit/receive, header checksum validation, fragmentation policy, TTL handling, and bounded reassembly only if needed.
+- Implement DHCP lease acquisition, renewal, expiry, gateway and DNS configuration.
+- Define static network configuration for deterministic tests.
+
+**Exit criteria:** guest obtains a valid lease from the configured network backend, resolves its gateway, and exchanges IPv4 packets end-to-end. A successful DHCP parser unit test alone does not count.
+
+#### N3. DNS and UDP
+- Implement DNS A and AAAA query parsing, response validation, transaction IDs, retries, timeout handling, CNAME chains, negative responses, and bounded caching.
+- Support UDP checksums and safe datagram size limits.
+- Add DNS-over-HTTPS only as a later optional resolver mode; ordinary DNS is the first compatibility target.
+
+**Exit criteria:** guest resolves controlled test domains and public domains through its configured resolver, with success/failure and timeout cases covered.
+
+#### N4. TCP transport
+- Implement TCP connection state, sequence/acknowledgement handling, retransmission, congestion/window handling, receive reassembly, out-of-order segments, FIN/RST, keepalive and timeouts.
+- Use bounded socket buffers and robust handling of slow or malicious peers.
+- Support simultaneous connections for HTML plus stylesheet, script, image and font subresources.
+- Add connection pooling only after correctness; do not let pooling leak state across origins.
+
+**Exit criteria:** reliable bidirectional TCP streams pass deterministic tests for packet loss, reordering, retransmission, close/reset, large transfers and concurrent connections.
+
+#### N5. TLS and certificate validation
+- Integrate a maintained TLS 1.2/1.3 implementation suitable for freestanding 32-bit x86, or isolate it behind a narrow guest networking interface if the library cannot be ported directly.
+- Implement SNI, ALPN, hostname verification, certificate-chain validation, trusted root store management, validity dates, and secure random generation.
+- Establish a reliable guest clock before enforcing certificate validity periods.
+- Reject invalid, expired, mismatched, untrusted, or weakly configured certificates with actionable diagnostics. Never silently disable certificate checks to make a site load.
+- Define secure update/replacement of the root certificate bundle and a policy for revocation limitations.
+
+**Exit criteria:** successful TLS handshakes against controlled TLS 1.2 and TLS 1.3 servers; rejection tests for invalid chains, wrong hostnames, expired certificates and unsupported parameters. HTTPS must not be called supported until validation is active.
+
+#### N6. HTTP/1.1 core
+- Implement request construction and response parsing, including status line, case-insensitive headers, duplicate header rules, content length, chunked transfer coding, connection-close framing, interim responses and bounded header sizes.
+- Support GET and HEAD first, then POST and common form methods.
+- Handle redirects (301, 302, 303, 307, 308) with method/body rules, loop limits, relative Location resolution, and a recorded redirect chain.
+- Handle content negotiation, Host, User-Agent, Accept, Accept-Encoding, Referer and Origin deliberately; do not forward credentials or sensitive headers across origins.
+- Support gzip and deflate first; add Brotli only when a suitable implementation and memory budget are available.
+- Preserve status, final URL, response headers, content type, content encoding, transfer encoding, content length when known, and timing/error metadata.
+- Enforce request, header, body, decompressed-size and timeout limits to defend against resource exhaustion.
+
+**Exit criteria:** guest fetches a controlled matrix of HTTP/1.1 endpoints and obtains the exact decoded entity body expected for each response. Tests cover redirects, chunking, compression, empty bodies, errors, truncated bodies and malformed headers.
+
+#### N7. HTML document response and source fidelity
+- Feed the HTTP response entity body for the final navigation response directly to Hubbub/LibDOM in the guest; do not serialize the host DOM or strip scripts before guest parsing.
+- Distinguish wire bytes, transfer-decoded bytes, content-decoded bytes, character-decoded text, and parsed DOM. The source inspector should clearly state which representation it displays.
+- Preserve the response's declared charset and implement HTML encoding sniffing per the applicable HTML standard, including BOM and transport metadata precedence.
+- Retain the final URL and response headers alongside source text. Make it possible to inspect redirect history and distinguish a server response from a locally generated error document.
+- Do not claim byte-for-byte wire fidelity when HTTP transfer framing or content compression has been decoded. Offer a raw-body view only if those bytes are actually retained.
+- For successful HTML navigations, expose the decoded response source as received by the guest before DOM mutation. JavaScript-generated DOM must be inspectable separately from the original response source.
+
+**Exit criteria:** known fixture servers return controlled bodies/charsets/headers; the guest source inspector matches the expected decoded response body, and the DOM parser receives that same source without host-side rewriting.
+
+#### N8. Browser security and origin model
+- Implement URL canonicalization, scheme/host/port parsing, same-origin calculations, origin isolation, mixed-content policy, secure-context rules and navigation restrictions.
+- Implement CORS for guest page scripts and subresource APIs as a browser security policy. CORS must not be confused with permission for the browser's own top-level navigation request.
+- Apply cookie domain/path/Secure/HttpOnly/SameSite rules, expiry, partitioning policy and credential inclusion rules. Prevent cross-origin credential leakage.
+- Add referrer policy, Content Security Policy enforcement, HSTS handling and download/navigation policy in stages.
+- Define a private/local-network access policy and block unsafe schemes/addresses where appropriate.
+- Treat TLS validation, same-origin rules and CORS as security features, not obstacles to be disabled for compatibility.
+
+**Exit criteria:** automated origin, redirect, cookie and CORS tests demonstrate correct allow/deny decisions, including cross-origin redirects and credential isolation.
+
+#### N9. Cache and resource loading
+- Implement HTTP cache semantics: Cache-Control, Expires, ETag, Last-Modified, conditional requests, Vary, freshness and revalidation.
+- Load linked stylesheets, scripts, images, fonts and other supported subresources through the same guest network stack.
+- Resolve relative URLs against the correct document/base URL and enforce per-origin connection/resource limits.
+- Support cancellation when navigation changes, priority for critical resources, bounded concurrency and deterministic cleanup.
+- Add range requests and resumable downloads after core response handling is reliable.
+
+**Exit criteria:** a fixture page loads its HTML and all subresources from guest networking; repeat navigation demonstrates cache hits and revalidation without cross-origin cache leakage.
+
+#### N10. HTTP/2 and HTTP/3 compatibility
+- Add HTTP/2 over TLS with ALPN, HPACK, stream multiplexing, flow control, stream cancellation and connection error handling after HTTP/1.1 is stable.
+- Evaluate HTTP/3 over QUIC as a separate, later project. It requires UDP-based QUIC transport, TLS 1.3 integration, loss recovery, congestion control and QPACK.
+- Negotiate protocols safely and fall back to HTTP/1.1 when the server or guest implementation does not support a newer protocol.
+- Do not advertise HTTP/2 or HTTP/3 until protocol conformance tests pass.
+
+**Exit criteria:** known protocol test suites and controlled servers confirm negotiation, multiplexing, flow control, error handling and fallback. HTTP/3 remains explicitly unsupported until its own suite passes.
+
+#### N11. Modern browser navigation behavior
+- Add history, back/forward, reload, cancellation, downloads, MIME handling and clear error pages.
+- Support authentication flows and credential prompts without exposing secrets to the host bridge.
+- Implement service-worker interception and Cache API only after the secure origin model and storage layers exist.
+- Define support for WebSocket and EventSource as separate protocols after TCP/TLS are stable.
+- Add proxy configuration as an optional user-controlled network setting, never as an undocumented dependency.
+
+**Exit criteria:** guest-owned navigation behaves consistently across redirects, reload, history, cancellation, downloads and session state.
+
+### HTML source inspector requirements
+
+The inspector becomes a network diagnostic/source tool rather than just a textarea:
+
+- Show requested URL, final URL, redirect chain, HTTP status, protocol version, remote endpoint where available, content type, charset, content encoding, transfer encoding, content length, timing, and retrieval backend.
+- Label source provenance precisely: guest HTTP response, host Fetch response, Reader-generated conversion, or local error document.
+- Separate original response source from live DOM after scripts and mutations.
+- Provide copy/save controls and a clear indication when the response is partial, truncated, decoded, transformed, or unavailable.
+- Never label Reader output, host DOM serialization, or guest-generated error pages as original origin HTML.
+
+### Test strategy and release gates
+
+Build a deterministic local HTTP/TLS fixture server and test pages covering:
+- Plain HTTP and HTTPS, valid and invalid certificates, multiple TLS versions and SNI.
+- Redirect chains, redirect loops, relative redirects and method changes.
+- Content-Length, chunked transfer, connection-close framing, empty and truncated bodies.
+- gzip/deflate and unsupported encodings; UTF-8, legacy encodings, BOM and conflicting charset declarations.
+- Large responses, slow servers, timeouts, resets, malformed headers and resource exhaustion.
+- Cookies, authentication, cross-origin redirects, CORS preflight and credential isolation.
+- Concurrent CSS/JS/image/font subresources, cache validation and cancellation.
+- IPv4 first; IPv6 only after the network interface and routing model support it.
+- HTTP/2 and HTTP/3 as separate conformance gates.
+
+Every networking feature needs unit tests plus guest integration tests. A successful build, a host-side fetch, or a rendered demo is not proof of guest networking. Keep a compatibility matrix with protocol, feature, test fixture, result, known limitation and regression status.
+
+### Performance, memory and reliability work required
+
+- Replace the current 1 MiB guest browser heap with measured, configurable memory budgets; implement robust allocation failure handling and fragmentation monitoring.
+- Add bounded packet/socket/HTTP buffers, streaming response bodies and incremental parsing so large pages do not require multiple full-size copies.
+- Add per-origin and global connection limits, decompression limits, navigation timeouts and cancellation.
+- Measure cold/warm navigation time, throughput, memory high-water marks and CPU use under v86.
+- Add watchdogs and recoverable errors so one malformed response cannot hang the shell or corrupt the guest.
+- Consider a larger guest memory profile and 64-bit guest only if measured compatibility/performance requires it; do not silently exceed the current address-space assumptions.
+
+### Deployment constraints and fallback policy
+
+- GitHub Pages remains static. It cannot run a server-side arbitrary-URL fetch proxy.
+- A separately hosted proxy may be useful for diagnostics or as an optional fallback, but it is not the primary architecture and must have SSRF protections, destination/IP restrictions, response-size/time limits, rate limits, no credential forwarding, and explicit CORS policy.
+- The preferred end state is guest-owned HTTP(S) over the virtual NIC. The host should transport packets, not fetch and rewrite page bodies.
+- During development, retain host Fetch and Reader fallback only when clearly labelled. Provide a setting to disable fallbacks so tests can prove that a page was loaded entirely through the guest network stack.
+
+### Definition of done for browser-grade HTML retrieval
+
+This major objective is complete only when all of the following are true:
+
+1. A user enters an ordinary HTTP or HTTPS URL in the existing WebViewOS address bar.
+2. The guest initiates DNS and network traffic through its own networking stack; the host does not perform the destination-page fetch.
+3. HTTPS uses authenticated TLS with certificate and hostname verification enabled.
+4. The guest HTTP client correctly handles HTTP/1.1 framing, redirects, compression, charsets, status codes and bounded streaming.
+5. The original decoded response body for the final HTML navigation is delivered directly to the guest HTML5 parser and is available in the source inspector with accurate provenance.
+6. CSS, scripts, images and fonts are fetched as guest-owned subresources under the browser's origin/security rules.
+7. The test suite passes with host Fetch/Reader fallback disabled.
+8. Failures are explicit and diagnosable; the browser never fabricates or mislabels origin HTML.
+9. The compatibility matrix documents remaining gaps, and no unsupported protocol/API is advertised as implemented.
+
+This target aims for the core HTML retrieval behavior of modern browsers. It does not by itself make WebViewOS equivalent to Chrome, Firefox or Safari: full CSS layout, JavaScript/DOM APIs, storage, accessibility, media, extensions, WebAssembly, WebGPU/WebGL and broad web-platform conformance remain separate engine milestones. No browser can promise successful retrieval from literally every website under every network/server/security condition.
