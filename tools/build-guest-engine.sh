@@ -53,13 +53,28 @@ gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -L"$PREFIX/lib" -Wl,--start-group \
   -ldom -lhubbub -lparserutils -lwapcaplet -lcss -Wl,--end-group -lgcc
 
-grep -Eq '0x00100000[[:space:]]+c_kernel_entry' "$BUILD/kernel-c.map"
-test -z "$(nm -u "$BUILD/kernel-c.elf")"
+echo "== Verify guest entry point =="
+nm -n "$BUILD/kernel-c.elf" | grep ' c_kernel_entrytruncate -s 524288 "$BUILD/kernel-c.bin"
+
+nm -n "$BUILD/kernel-c.elf" | awk '$1 == "00100000" && $3 == "c_kernel_entry" { found = 1 } END { exit !found }' || {
+  echo "ERROR: c_kernel_entry is not linked at 0x00100000" >&2
+  grep -n 'c_kernel_entry' "$BUILD/kernel-c.map" || true
+  exit 1
+}
+echo "== Verify guest module has no unresolved symbols =="
+undefined="$(nm -u "$BUILD/kernel-c.elf")"
+if [ -n "$undefined" ]; then
+  printf '%s\\n' "$undefined" >&2
+  exit 1
+fi
 objcopy -O binary "$BUILD/kernel-c.elf" "$BUILD/kernel-c.bin"
 size="$(stat -c%s "$BUILD/kernel-c.bin")"
 echo "Linked NetSurf guest C module: $size bytes (padded to 512 KiB for relocation)"
 echo "BSS range:"
 nm -n "$BUILD/kernel-c.elf" | grep -E '__bss_(start|end)'
 test "$size" -gt 0
-test "$size" -le 524288
+if [ "$size" -gt 524288 ]; then
+  echo "ERROR: guest C module is $size bytes; bootloader relocation window is 524288 bytes" >&2
+  exit 1
+fi
 truncate -s 524288 "$BUILD/kernel-c.bin"
