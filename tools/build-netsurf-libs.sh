@@ -78,11 +78,6 @@ old = "\tstruct dom_document_type *dtype;"
 new = "\tstruct dom_document_type *dtype = NULL;"
 if source.count(old) != 1:
     raise SystemExit("Expected one DOM doctype pointer declaration")
-source = source.replace(old, new)
-old = "\thubbub_charset_source source;"
-new = "\thubbub_charset_source source = HUBBUB_CHARSET_TENTATIVE;"
-if source.count(old) != 1:
-    raise SystemExit("Expected one Hubbub charset-source declaration")
 parser.write_text(source.replace(old, new))
 PY
 
