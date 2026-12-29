@@ -54,7 +54,7 @@ gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -ldom -lhubbub -lparserutils -lwapcaplet -lcss -Wl,--end-group -lgcc
 
 echo "== Verify guest entry point =="
-nm -n "$BUILD/kernel-c.elf" | grep ' c_kernel_entrytruncate -s 524288 "$BUILD/kernel-c.bin"
+nm -n "$BUILD/kernel-c.elf" | grep ' c_kernel_entry$'
 
 nm -n "$BUILD/kernel-c.elf" | awk '$1 == "00100000" && $3 == "c_kernel_entry" { found = 1 } END { exit !found }' || {
   echo "ERROR: c_kernel_entry is not linked at 0x00100000" >&2
