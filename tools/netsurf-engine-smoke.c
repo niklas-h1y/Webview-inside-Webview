@@ -32,10 +32,15 @@ int main(void)
     static const char css[] = "body { color: #123456; } .card { margin: 4px; padding: 8px; }";
     static const char inline_css[] = "color: red; font-size: 18px;";
 
-    if (netsurf_parse_css(css, sizeof(css) - 1, 0) != 0 ||
-        netsurf_parse_css(inline_css, sizeof(inline_css) - 1, 1) != 0) {
-        fprintf(stderr, "LibCSS failed to parse embedded or inline CSS.\n");
-        return 5;
+    {
+        int embedded_result = netsurf_parse_css(css, sizeof(css) - 1, 0);
+        int inline_result = netsurf_parse_css(inline_css, sizeof(inline_css) - 1, 1);
+        if (embedded_result != 0 || inline_result != 0) {
+            fprintf(stderr,
+                    "LibCSS failed: embedded=%d inline=%d.\n",
+                    embedded_result, inline_result);
+            return 5;
+        }
     }
 
     /* Exercise NetSurf with the exact allocator/string/search runtime used
