@@ -47,7 +47,7 @@ gcc -std=c99 -Wall -Wextra -Werror \
 gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -fno-stack-protector -fno-builtin \
   -Wl,-T,"$ROOT/guest/kernel.ld" \
-  -Wl,-Map="$BUILD/kernel-c.map" -Wl,--build-id=none \
+  -Wl,-Map="$BUILD/kernel-c.map" -Wl,--gc-sections -Wl,--build-id=none \
   -o "$BUILD/kernel-c.elf" \
   "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" "$BUILD/soft3d.o" "$BUILD/dns.o" "$BUILD/udp.o" \
   -L"$PREFIX/lib" -Wl,--start-group \
