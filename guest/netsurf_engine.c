@@ -12,6 +12,48 @@
 #include <dom/bindings/hubbub/parser.h>
 
 #include "include/webviewos.h"
+#include <libcss/libcss.h>
+
+/* Parse a complete stylesheet with LibCSS. Style selection and layout are
+ * intentionally separate follow-up work; this is the standards parser entry. */
+static css_error netsurf_css_resolve_url(void *pw, const char *base,
+        lwc_string *relative, lwc_string **absolute)
+{
+    (void)pw;
+    (void)base;
+    *absolute = lwc_string_ref(relative);
+    return CSS_OK;
+}
+
+int netsurf_parse_css(const char *source, size_t length, int inline_style)
+{
+    css_stylesheet_params params = {0};
+    css_stylesheet *sheet = NULL;
+    css_error error;
+
+    if (source == NULL || length == 0) return 0;
+    params.params_version = CSS_STYLESHEET_PARAMS_VERSION_1;
+    params.level = CSS_LEVEL_DEFAULT;
+    params.charset = "UTF-8";
+    params.url = "http://webviewos.local/document.css";
+    params.title = NULL;
+    params.allow_quirks = false;
+    params.inline_style = inline_style != 0;
+    params.resolve = netsurf_css_resolve_url;
+
+    error = css_stylesheet_create(&params, &sheet);
+    if (error != CSS_OK || sheet == NULL)
+        return 0x10000 | ((unsigned int)error & 0xffffu);
+
+    error = css_stylesheet_append_data(sheet, (const uint8_t *)source, length);
+    if (error == CSS_OK || error == CSS_NEEDDATA)
+        error = css_stylesheet_data_done(sheet);
+    (void)css_stylesheet_destroy(sheet);
+    if (error != CSS_OK)
+        return 0x20000 | ((unsigned int)error & 0xffffu);
+    return 0;
+}
+
 
 typedef struct {
     emit_fn out;
@@ -20,6 +62,8 @@ typedef struct {
     unsigned char last;
     unsigned char pending_space;
     unsigned char skip_head;
+    unsigned int css_stylesheets;
+    unsigned int css_errors;
 } render_state;
 
 #define STYLE_COLOR 1u
@@ -161,7 +205,7 @@ static void parse_inline_style(const uint8_t *data, size_t length, inline_style 
     }
 }
 
-static void get_inline_style(dom_node *node, inline_style *style)
+static void get_inline_style(dom_node *node, inline_style *style, render_state *state)
 {
     static const uint8_t attribute[] = "style";
     dom_string *name = NULL, *value = NULL;
@@ -169,7 +213,11 @@ static void get_inline_style(dom_node *node, inline_style *style)
     if (dom_string_create_interned(attribute, sizeof(attribute)-1u, &name) != DOM_NO_ERR)
         return;
     if (dom_element_get_attribute((dom_element *)node, name, &value) == DOM_NO_ERR && value != NULL) {
-        parse_inline_style((const uint8_t *)dom_string_data(value), dom_string_byte_length(value), style);
+        const char *source = (const char *)dom_string_data(value);
+        size_t length = dom_string_byte_length(value);
+        parse_inline_style((const uint8_t *)source, length, style);
+        if (netsurf_parse_css(source, length, 1) == 0) ++state->css_stylesheets;
+        else ++state->css_errors;
         dom_string_unref(value);
     }
     dom_string_unref(name);
@@ -233,11 +281,26 @@ static enum dom_walk_cmd render_dom_node(enum dom_walk_stage stage,
     if (dom_node_get_node_name(node, &name) != DOM_NO_ERR || name == NULL)
         return DOM_WALK_CMD_ABORT;
 
-    get_inline_style(node, &style);
+    get_inline_style(node, &style, state);
     if (stage == DOM_WALK_STAGE_ENTER) {
         emit_inline_style(state, &style);
+        if (dom_name_is(name, "style")) {
+            dom_string *css_text = NULL;
+            if (dom_node_get_text_content(node, &css_text) == DOM_NO_ERR &&
+                css_text != NULL) {
+                const char *source = (const char *)dom_string_data(css_text);
+                size_t length = dom_string_byte_length(css_text);
+                if (netsurf_parse_css(source, length, 0) == 0)
+                    ++state->css_stylesheets;
+                else
+                    ++state->css_errors;
+                dom_string_unref(css_text);
+            }
+            dom_string_unref(name);
+            return DOM_WALK_CMD_SKIP;
+        }
         if (dom_name_is(name, "head") || dom_name_is(name, "script") ||
-            dom_name_is(name, "style") || dom_name_is(name, "noscript")) {
+            dom_name_is(name, "noscript")) {
             dom_string_unref(name);
             return DOM_WALK_CMD_SKIP;
         }

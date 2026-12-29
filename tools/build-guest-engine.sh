@@ -8,7 +8,7 @@ PREFIX="$WORK/install-i386"
 BUILD="$ROOT/build"
 mkdir -p "$BUILD"
 
-for archive in libdom.a libhubbub.a libparserutils.a libwapcaplet.a; do
+for archive in libdom.a libhubbub.a libparserutils.a libwapcaplet.a libcss.a; do
   test -s "$PREFIX/lib/$archive"
 done
 
@@ -51,7 +51,7 @@ gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
   -o "$BUILD/kernel-c.elf" \
   "$BUILD/kernel-c.o" "$BUILD/netsurf-engine.o" "$BUILD/netsurf-runtime.o" "$BUILD/soft3d.o" "$BUILD/dns.o" "$BUILD/udp.o" \
   -L"$PREFIX/lib" -Wl,--start-group \
-  -ldom -lhubbub -lparserutils -lwapcaplet -Wl,--end-group -lgcc
+  -ldom -lhubbub -lparserutils -lwapcaplet -lcss -Wl,--end-group -lgcc
 
 grep -Eq '0x00100000[[:space:]]+c_kernel_entry' "$BUILD/kernel-c.map"
 test -z "$(nm -u "$BUILD/kernel-c.elf")"

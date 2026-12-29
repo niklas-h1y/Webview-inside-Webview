@@ -80,7 +80,7 @@ gcc -m32 -std=c99 -Wall -Wextra -Werror \
   -I"$PREFIX/include" -I"$WORK/libdom/bindings" \
   "$ROOT/tools/netsurf-engine-smoke.c" "$ROOT/guest/netsurf_engine.c" \
   "$ROOT/guest/netsurf_runtime.c" -L"$PREFIX/lib" -Wl,--start-group -ldom -lhubbub -lparserutils \
-  -lwapcaplet -Wl,--end-group -o "$WORK/netsurf-engine-smoke"
+  -lwapcaplet -lcss -Wl,--end-group -o "$WORK/netsurf-engine-smoke"
 "$WORK/netsurf-engine-smoke"
 
 gcc -m32 -std=c99 -Wall -Wextra -Werror \

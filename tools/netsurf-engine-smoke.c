@@ -3,6 +3,7 @@
 #include "../guest/include/webviewos.h"
 
 int netsurf_render_html(const char *html, unsigned int length, emit_fn out);
+int netsurf_parse_css(const char *source, unsigned int length, int inline_style);
 
 static unsigned char test_heap[1024 * 1024] __attribute__((aligned(8)));
 extern void wos_heap_init(void *start, unsigned int length);
@@ -28,6 +29,14 @@ int main(void)
         "<br><hr><strong>bold</strong><a href='/x'>link</a>"
         "<img src='logo.png' alt='logo'></body></html>";
     int result;
+    static const char css[] = "body { color: #123456; } .card { margin: 4px; padding: 8px; }";
+    static const char inline_css[] = "color: red; font-size: 18px;";
+
+    if (netsurf_parse_css(css, sizeof(css) - 1, 0) != 0 ||
+        netsurf_parse_css(inline_css, sizeof(inline_css) - 1, 1) != 0) {
+        fprintf(stderr, "LibCSS failed to parse embedded or inline CSS.\n");
+        return 5;
+    }
 
     /* Exercise NetSurf with the exact allocator/string/search runtime used
      * by the freestanding guest, rather than the host libc. */
