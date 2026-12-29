@@ -13,7 +13,7 @@ for archive in libdom.a libhubbub.a libparserutils.a libwapcaplet.a libcss.a; do
 done
 
 COMMON_FLAGS=(
-  -m32 -march=i386 -O2 -ffreestanding -fno-pic -fno-pie
+  -m32 -march=i386 -Os -ffreestanding -fno-pic -fno-pie
   -fno-stack-protector -fno-asynchronous-unwind-tables
   -fno-unwind-tables -fno-builtin -ffunction-sections -fdata-sections
   -Wall -Wextra -Werror
