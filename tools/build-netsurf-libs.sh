@@ -35,6 +35,24 @@ export LD_LIBRARY_PATH="$PREFIX/lib:${LD_LIBRARY_PATH:-}"
 
 clone libwapcaplet
 clone libparserutils
+
+# Upstream's UTF-16 encoder assumes conversion always succeeds via assert().
+# NDEBUG removes that assertion, leaving the output length potentially
+# uninitialized under LTO. Propagate the conversion error instead.
+python3 - "$WORK/libparserutils/src/charset/codecs/codec_utf16.c" <<'PY'
+import pathlib
+import sys
+
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+old = "\t\t\tassert(error == PARSERUTILS_OK);"
+new = "\t\t\tif (error != PARSERUTILS_OK)\n\t\t\t\treturn error;"
+count = source.count(old)
+if count != 2:
+    raise SystemExit(f"Expected 2 UTF-16 encoder assertions, found {count}")
+path.write_text(source.replace(old, new))
+PY
+
 clone libhubbub
 clone libdom
 clone libcss
