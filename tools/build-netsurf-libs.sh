@@ -57,6 +57,36 @@ clone libhubbub
 clone libdom
 clone libcss
 
+# LTO diagnoses several legacy upstream locals whose values are only
+# conditionally assigned along error paths. Give them conservative defaults;
+# this avoids undefined reads without relaxing -Werror for the guest.
+python3 - "$WORK/libdom/bindings/hubbub/parser.c" "$WORK/libdom/src/core/node.c" <<'PY'
+import pathlib
+import sys
+
+parser = pathlib.Path(sys.argv[1])
+source = parser.read_text()
+old_source = "\thubbub_charset_source source;"
+new_source = "\thubbub_charset_source source = HUBBUB_CHARSET_TENTATIVE;"
+if source.count(old_source) != 1:
+    raise SystemExit("Expected one Hubbub charset-source declaration")
+parser.write_text(source.replace(old_source, new_source))
+
+node = pathlib.Path(sys.argv[2])
+source = node.read_text()
+replacements = [
+    ("\tbool has;\n\n\tUNUSED(node);",
+     "\tbool has = false;\n\n\tUNUSED(node);"),
+    ("\tbool has;\n\n\tdom_implementation_has_feature",
+     "\tbool has = false;\n\n\tdom_implementation_has_feature"),
+]
+for old_text, new_text in replacements:
+    if source.count(old_text) != 1:
+        raise SystemExit("Expected one DOM feature-result declaration")
+    source = source.replace(old_text, new_text)
+node.write_text(source)
+PY
+
 # The guest initially supports UTF-8/UTF-16 and common single-byte charsets;
 # avoid iconv, which would otherwise pull in a host libc dependency.
 printf 'CFLAGS += -DWITHOUT_ICONV_FILTER\n' > "$WORK/libparserutils/Makefile.config.override"
