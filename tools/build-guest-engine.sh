@@ -13,7 +13,7 @@ for archive in libdom.a libhubbub.a libparserutils.a libwapcaplet.a libcss.a; do
 done
 
 COMMON_FLAGS=(
-  -m32 -march=i386 -Os -ffreestanding -fno-pic -fno-pie
+  -m32 -march=i386 -Os -flto -ffreestanding -fno-pic -fno-pie
   -fno-stack-protector -fno-asynchronous-unwind-tables
   -fno-unwind-tables -fno-builtin -ffunction-sections -fdata-sections
   -Wall -Wextra -Werror
@@ -45,7 +45,7 @@ gcc -std=c99 -Wall -Wextra -Werror \
 "$BUILD/soft3d-smoke"
 
 gcc -m32 -nostdlib -no-pie -ffreestanding -fno-pic -fno-pie \
-  -fno-stack-protector -fno-builtin \
+  -fno-stack-protector -fno-builtin -flto \
   -Wl,-T,"$ROOT/guest/kernel.ld" \
   -Wl,-Map="$BUILD/kernel-c.map" -Wl,--gc-sections -Wl,--build-id=none \
   -o "$BUILD/kernel-c.elf" \
