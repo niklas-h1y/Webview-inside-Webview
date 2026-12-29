@@ -57,6 +57,35 @@ clone libhubbub
 clone libdom
 clone libcss
 
+# LTO also sees output parameters inside the upstream charset reader. Initialise
+# its temporary enum value so an early input-stream failure cannot expose
+# indeterminate state to the DOM binding.
+python3 - "$WORK/libhubbub/src/parser.c" "$WORK/libdom/bindings/hubbub/parser.c" <<'PY'
+import pathlib
+import sys
+
+hubbub = pathlib.Path(sys.argv[1])
+source = hubbub.read_text()
+old = "\tuint32_t src;"
+new = "\tuint32_t src = 0;"
+if source.count(old) != 1:
+    raise SystemExit("Expected one Hubbub charset output temporary")
+hubbub.write_text(source.replace(old, new))
+
+parser = pathlib.Path(sys.argv[2])
+source = parser.read_text()
+old = "\tstruct dom_document_type *dtype;"
+new = "\tstruct dom_document_type *dtype = NULL;"
+if source.count(old) != 1:
+    raise SystemExit("Expected one DOM doctype pointer declaration")
+source = source.replace(old, new)
+old = "\thubbub_charset_source source;"
+new = "\thubbub_charset_source source = HUBBUB_CHARSET_TENTATIVE;"
+if source.count(old) != 1:
+    raise SystemExit("Expected one Hubbub charset-source declaration")
+parser.write_text(source.replace(old, new))
+PY
+
 # LTO diagnoses several legacy upstream locals whose values are only
 # conditionally assigned along error paths. Give them conservative defaults;
 # this avoids undefined reads without relaxing -Werror for the guest.
