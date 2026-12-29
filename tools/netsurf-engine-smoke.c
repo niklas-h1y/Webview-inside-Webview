@@ -32,12 +32,16 @@ int main(void)
     static const char css[] = "body { color: #123456; } .card { margin: 4px; padding: 8px; }";
     static const char inline_css[] = "color: red; font-size: 18px;";
 
+    /* LibCSS and LibDOM use the freestanding allocator. Initialise it
+     * before creating any engine objects in this host-side smoke test. */
+    wos_heap_init(test_heap, sizeof(test_heap));
+
     {
         int embedded_result = netsurf_parse_css(css, sizeof(css) - 1, 0);
         int inline_result = netsurf_parse_css(inline_css, sizeof(inline_css) - 1, 1);
         if (embedded_result != 0 || inline_result != 0) {
             fprintf(stderr,
-                    "LibCSS failed: embedded=%d inline=%d.\n",
+                    "LibCSS failed: embedded=%d inline=%d.\\n",
                     embedded_result, inline_result);
             return 5;
         }
@@ -45,7 +49,6 @@ int main(void)
 
     /* Exercise NetSurf with the exact allocator/string/search runtime used
      * by the freestanding guest, rather than the host libc. */
-    wos_heap_init(test_heap, sizeof(test_heap));
     result = netsurf_render_html(html, sizeof(html) - 1, collect_byte);
 
     if (result != 0) {
