@@ -33,13 +33,20 @@ int netsurf_parse_css(const char *source, size_t length, int inline_style)
 
     if (source == NULL || length == 0) return 0;
     params.params_version = CSS_STYLESHEET_PARAMS_VERSION_1;
-    params.level = CSS_LEVEL_DEFAULT;
+    params.level = CSS_LEVEL_21;
     params.charset = "UTF-8";
     params.url = "http://webviewos.local/document.css";
-    params.title = NULL;
+    params.title = "WebViewOS document stylesheet";
     params.allow_quirks = false;
     params.inline_style = inline_style != 0;
     params.resolve = netsurf_css_resolve_url;
+    params.resolve_pw = NULL;
+    params.import = NULL;
+    params.import_pw = NULL;
+    params.color = NULL;
+    params.color_pw = NULL;
+    params.font = NULL;
+    params.font_pw = NULL;
 
     error = css_stylesheet_create(&params, &sheet);
     if (error != CSS_OK || sheet == NULL)
