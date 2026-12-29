@@ -21,7 +21,11 @@ static css_error netsurf_css_resolve_url(void *pw, const char *base,
 {
     (void)pw;
     (void)base;
-    *absolute = lwc_string_ref(relative);
+    if (relative == NULL || absolute == NULL) return CSS_BADPARM;
+    /* lwc_string_ref() expands to assert() in debug builds, but the
+     * freestanding guest intentionally has no hosted __assert_fail. */
+    relative->refcnt++;
+    *absolute = relative;
     return CSS_OK;
 }
 
